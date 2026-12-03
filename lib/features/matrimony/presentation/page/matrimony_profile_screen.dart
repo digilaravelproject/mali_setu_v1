@@ -1,3 +1,7 @@
+import 'package:edu_cluezer/core/network/api_client.dart';
+import 'package:edu_cluezer/features/matrimony/data/data_source/matrimony_data_source.dart';
+import 'package:edu_cluezer/features/matrimony/data/repository/matrimony_repository_impl.dart';
+import 'package:edu_cluezer/features/matrimony/domain/repository/matrimony_repository.dart';
 import 'package:edu_cluezer/core/routes/app_routes.dart';
 import 'package:edu_cluezer/core/constent/api_constants.dart';
 import 'package:edu_cluezer/core/styles/app_colors.dart';
@@ -27,6 +31,18 @@ class _MatrimonyProfileScreenState extends State<MatrimonyProfileScreen> {
   @override
   void initState() {
     super.initState();
+    if (!Get.isRegistered<MatrimonyDataSource>()) {
+      Get.lazyPut<MatrimonyDataSource>(
+        () => MatrimonyDataSourceImpl(apiClient: Get.find<ApiClient>()),
+        fenix: true,
+      );
+    }
+    if (!Get.isRegistered<MatrimonyRepository>()) {
+      Get.lazyPut<MatrimonyRepository>(
+        () => MatrimonyRepositoryImpl(dataSource: Get.find<MatrimonyDataSource>()),
+        fenix: true,
+      );
+    }
     controller = Get.isRegistered<MatrimonyDetailsController>()
         ? Get.find<MatrimonyDetailsController>()
         : Get.put(MatrimonyDetailsController());
@@ -45,22 +61,139 @@ class _MatrimonyProfileScreenState extends State<MatrimonyProfileScreen> {
     }
   }
 
+  Widget _buildProfileNotFound(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.black87),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
+        title: Text(
+          "profile".tr,
+          style: const TextStyle(
+            color: Colors.black87,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 90,
+                height: 90,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.person_off_rounded,
+                    size: 48,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                "profile_not_found".tr,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "The profile you are looking for is currently unavailable or may have been removed.",
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 28),
+              ElevatedButton.icon(
+                onPressed: () {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    Get.offAllNamed(AppRoutes.dashboard);
+                  }
+                },
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: Text(
+                  Get.locale?.languageCode == 'hi'
+                      ? 'वापस जाएं'
+                      : Get.locale?.languageCode == 'mr'
+                          ? 'मागे जा'
+                          : 'Go Back',
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey[100],
-      floatingActionButton: const WhatsAppSupportFab(bottomPadding: 75),
-      body: Obx(() {
-        if (controller.isLoading.value) {
-          return const Center(child: CircularProgressIndicator());
-        }
+    return Obx(() {
+      if (controller.isLoading.value) {
+        return Scaffold(
+          backgroundColor: Colors.white,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.black87),
+              onPressed: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  Get.offAllNamed(AppRoutes.dashboard);
+                }
+              },
+            ),
+          ),
+          body: const Center(child: CircularProgressIndicator()),
+        );
+      }
 
-        if (controller.profile.value == null) {
-          return  Center(child: Text("profile_not_found".tr));
-        }
+      if (controller.profile.value == null) {
+        return _buildProfileNotFound(context);
+      }
 
-        final profile = controller.profile.value!;
-        return Stack(
+      final profile = controller.profile.value!;
+      return Scaffold(
+        backgroundColor: Colors.grey[100],
+        floatingActionButton: const WhatsAppSupportFab(bottomPadding: 75),
+        body: Stack(
           children: [
             CustomScrollView(
               slivers: [
@@ -76,10 +209,10 @@ class _MatrimonyProfileScreenState extends State<MatrimonyProfileScreen> {
               child: _buildBottomBar(context, profile),
             ),
           ],
-        );
-      }),
-    );
-}
+        ),
+      );
+    });
+  }
 
   SliverAppBar _buildProfileHeader(BuildContext context, MatrimonyProfile profile) {
     final images = profile.personalDetails?.photos ?? [];

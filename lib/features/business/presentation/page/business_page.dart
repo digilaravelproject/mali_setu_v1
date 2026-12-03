@@ -774,22 +774,35 @@ class BusinessListCard extends StatelessWidget {
 
   const BusinessListCard({Key? key, required this.business}) : super(key: key);
 
+  String _formatBusinessAddress(model.Business b) {
+    final parts = <String>[];
+    void add(String? val) {
+      if (val != null) {
+        final clean = val.trim();
+        if (clean.isNotEmpty && clean.toLowerCase() != 'null') {
+          if (!parts.any((p) => p.toLowerCase() == clean.toLowerCase())) {
+            parts.add(clean);
+          }
+        }
+      }
+    }
+
+    add(b.address);
+    add(b.village);
+    add(b.taluka);
+    add(b.city);
+    add(b.district);
+    add(b.state);
+    add(b.pincode);
+
+    return parts.join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     
-    // String address = [
-    //    business.user?.city,
-    //    business.user?.district,
-    // ].where((e) => e != null && e.isNotEmpty).join(", ");
-    String address = [
-      business.state,
-      business.district,
-      business.city,
-      business.pincode,
-    ]
-        .where((e) => e != null && e.trim().isNotEmpty)
-        .join(", ");
+    final String address = _formatBusinessAddress(business);
 
     return Container(
       decoration: BoxDecoration(
@@ -927,28 +940,7 @@ class BusinessListCard extends StatelessWidget {
 
 
                       if (address.isNotEmpty)
-                        Row(
-                          children: [
-                            Icon(
-                              CupertinoIcons.location_solid,
-                              size: 14,
-                              color: Colors.grey[400],
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                address,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.grey[600],
-                                  fontWeight: FontWeight.w400,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
+                        _ExpandableCardLocation(address: address),
                       
                       const SizedBox(height: 10),
 
@@ -999,6 +991,103 @@ class BusinessListCard extends StatelessWidget {
           ),
         )
       ],
+    );
+  }
+}
+
+class _ExpandableCardLocation extends StatefulWidget {
+  final String address;
+
+  const _ExpandableCardLocation({Key? key, required this.address}) : super(key: key);
+
+  @override
+  State<_ExpandableCardLocation> createState() => _ExpandableCardLocationState();
+}
+
+class _ExpandableCardLocationState extends State<_ExpandableCardLocation> {
+  bool _isExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textStyle = TextStyle(
+      fontSize: 13,
+      color: Colors.grey[600],
+      fontWeight: FontWeight.w400,
+      height: 1.3,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final span = TextSpan(text: widget.address, style: textStyle);
+        final tp = TextPainter(
+          text: span,
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        );
+        tp.layout(maxWidth: constraints.maxWidth > 20 ? constraints.maxWidth - 20 : constraints.maxWidth);
+
+        final bool canExpand = tp.didExceedMaxLines;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                CupertinoIcons.location_solid,
+                size: 14,
+                color: Colors.grey[400],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.address,
+                    style: textStyle,
+                    maxLines: _isExpanded ? null : 1,
+                    overflow: _isExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                  ),
+                  if (canExpand)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        setState(() {
+                          _isExpanded = !_isExpanded;
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _isExpanded ? 'less'.tr : 'more'.tr,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: theme.primaryColor,
+                              ),
+                            ),
+                            Icon(
+                              _isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                              size: 14,
+                              color: theme.primaryColor,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

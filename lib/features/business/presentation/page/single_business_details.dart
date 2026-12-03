@@ -12,6 +12,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:edu_cluezer/core/routes/app_routes.dart';
 import 'package:edu_cluezer/widgets/custom_buttons.dart';
@@ -617,9 +618,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
                     const SizedBox(height: 6),
                     _buildHeaderIconLabel(
                       Icons.location_on_outlined,
-                      [business.state, business.city, business.pincode]
-                          .where((s) => s != null && s.trim().isNotEmpty && s.trim() != 'null')
-                          .join(', '),
+                      _formatFullBusinessAddress(business),
                       context,
                     ),
                     // const SizedBox(height: 6),
@@ -692,6 +691,30 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
         ],
       ),
     );
+  }
+
+  String _formatFullBusinessAddress(Business b) {
+    final parts = <String>[];
+    void add(String? val) {
+      if (val != null) {
+        final clean = val.trim();
+        if (clean.isNotEmpty && clean.toLowerCase() != 'null') {
+          if (!parts.any((p) => p.toLowerCase() == clean.toLowerCase())) {
+            parts.add(clean);
+          }
+        }
+      }
+    }
+
+    add(b.address);
+    add(b.village);
+    add(b.taluka);
+    add(b.city);
+    add(b.district);
+    add(b.state);
+    add(b.pincode);
+
+    return parts.join(', ');
   }
 
   Widget _buildHeaderIconLabel(
@@ -1881,123 +1904,279 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
             padding: const EdgeInsets.all(16),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _buildInfoCard('business_details'.tr, [
-                  _buildInfoRow(
-                    Icons.business,
-                    'name'.tr,
-                    b.businessName ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.category,
-                    'category'.tr,
-                    b.category?.name ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.verified,
-                    'verification_status'.tr,
-                    (b.verificationStatus ?? 'pending').toTitleCase(),
-                    context,
-                    isGreen: b.verificationStatus == 'approved',
-                  ),
-                  _buildInfoRow(
-                    Icons.stacked_bar_chart_sharp,
-                    'business_status'.tr,
-                    (b.verificationStatus ?? 'active').toTitleCase(),
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.description,
-                    'description'.tr,
-                    b.description ?? 'No description available',
-                    context,
-                    maxLines: 5,
-                  ),
-                  _buildInfoRow(
-                    Icons.access_time_filled_rounded,
-                    'business_hours'.tr,
-                    (b.is_24_7 == true)
-                        ? 'open_24_7'.tr
-                        : "${_formatTimeString(b.opening_time)} - ${_formatTimeString(b.closing_time)}",
-                    context,
-                  ),
-                ], context),
+                _buildInfoCard(
+                  'business_details'.tr,
+                  [
+                    _buildInfoRow(
+                      Icons.storefront_rounded,
+                      'name'.tr,
+                      b.businessName ?? 'N/A',
+                      context,
+                      iconColor: context.theme.primaryColor,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.category_outlined,
+                      'category'.tr,
+                      b.category?.name ?? 'N/A',
+                      context,
+                      iconColor: Colors.teal,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.verified_rounded,
+                      'verification_status'.tr,
+                      (b.verificationStatus ?? 'pending').toTitleCase(),
+                      context,
+                      iconColor: b.verificationStatus == 'approved' ? Colors.green : Colors.orange,
+                      showDivider: true,
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: (b.verificationStatus == 'approved' ? Colors.green : Colors.orange).withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: (b.verificationStatus == 'approved' ? Colors.green : Colors.orange).withOpacity(0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              b.verificationStatus == 'approved' ? Icons.check_circle_rounded : Icons.pending_rounded,
+                              size: 13,
+                              color: b.verificationStatus == 'approved' ? Colors.green : Colors.orange,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              (b.verificationStatus ?? 'pending').toTitleCase(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: b.verificationStatus == 'approved' ? Colors.green.shade700 : Colors.orange.shade800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _buildInfoRow(
+                      Icons.stacked_bar_chart_sharp,
+                      'business_status'.tr,
+                      (b.status ?? 'active').toTitleCase(),
+                      context,
+                      iconColor: Colors.blue,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.description_outlined,
+                      'description'.tr,
+                      b.description ?? 'No description available',
+                      context,
+                      iconColor: Colors.indigo,
+                      maxLines: 5,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.access_time_rounded,
+                      'business_hours'.tr,
+                      (b.is_24_7 == true)
+                          ? 'open_24_7'.tr
+                          : "${_formatTimeString(b.opening_time)} - ${_formatTimeString(b.closing_time)}",
+                      context,
+                      iconColor: Colors.amber.shade800,
+                      showDivider: false,
+                    ),
+                  ],
+                  context,
+                  headerIcon: Icons.business_center_rounded,
+                  accentColor: context.theme.primaryColor,
+                ),
                 const SizedBox(height: 16),
-                _buildInfoCard('contact_info'.tr, [
-                  _buildInfoRow(
-                    Icons.phone,
-                    'phone'.tr,
-                    b.contactPhone ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.email,
-                    'email'.tr,
-                    b.contactEmail ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.language,
-                    'website'.tr,
-                    b.website ?? 'N/A',
-                    context,
-                  ),
-                ], context),
+                _buildInfoCard(
+                  'contact_info'.tr,
+                  [
+                    _buildInfoRow(
+                      Icons.phone_rounded,
+                      'phone'.tr,
+                      b.contactPhone ?? 'N/A',
+                      context,
+                      iconColor: Colors.green,
+                      showDivider: true,
+                      onTap: (b.contactPhone != null && b.contactPhone!.isNotEmpty)
+                          ? () => controller.launchPhone(b.contactPhone.toString())
+                          : null,
+                      trailing: (b.contactPhone != null && b.contactPhone!.isNotEmpty)
+                          ? Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Colors.green.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.call, size: 14, color: Colors.green),
+                            )
+                          : null,
+                    ),
+                    _buildInfoRow(
+                      Icons.email_rounded,
+                      'email'.tr,
+                      b.contactEmail ?? 'N/A',
+                      context,
+                      iconColor: Colors.redAccent,
+                      showDivider: true,
+                      onTap: (b.contactEmail != null && b.contactEmail!.isNotEmpty)
+                          ? () => controller.launchEmail(b.contactEmail.toString())
+                          : null,
+                      trailing: (b.contactEmail != null && b.contactEmail!.isNotEmpty)
+                          ? Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Colors.redAccent.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.mail, size: 14, color: Colors.redAccent),
+                            )
+                          : null,
+                    ),
+                    _buildInfoRow(
+                      Icons.language_rounded,
+                      'website'.tr,
+                      b.website ?? 'N/A',
+                      context,
+                      iconColor: Colors.blue,
+                      showDivider: false,
+                      onTap: (b.website != null && b.website!.trim().isNotEmpty && b.website!.toLowerCase() != 'null' && b.website!.toLowerCase() != 'n/a')
+                          ? () => _openUrl(b.website.toString())
+                          : null,
+                      trailing: (b.website != null && b.website!.trim().isNotEmpty && b.website!.toLowerCase() != 'null' && b.website!.toLowerCase() != 'n/a')
+                          ? Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.open_in_new, size: 14, color: Colors.blue),
+                            )
+                          : null,
+                    ),
+                  ],
+                  context,
+                  headerIcon: Icons.contact_phone_rounded,
+                  accentColor: Colors.blue,
+                ),
                 const SizedBox(height: 16),
-                _buildInfoCard('address_info'.tr, [
-                  // business.state,
-                  // business.district,
-                  // business.city,
-                  // business.pincode,
-                  _buildInfoRow(
-                    Icons.location_city,
-                    'state'.tr,
-                    b.state ?? 'N/A',
-                    context,
+                _buildInfoCard(
+                  'address_info'.tr,
+                  [
+                    if (b.address != null && b.address!.trim().isNotEmpty && b.address!.trim().toLowerCase() != 'null')
+                      _buildInfoRow(
+                        Icons.home_outlined,
+                        'address'.tr,
+                        b.address!.trim(),
+                        context,
+                        iconColor: Colors.deepOrange,
+                        showDivider: true,
+                      ),
+                    if (b.village != null && b.village!.trim().isNotEmpty && b.village!.trim().toLowerCase() != 'null')
+                      _buildInfoRow(
+                        Icons.holiday_village_outlined,
+                        'village'.tr,
+                        b.village!.trim(),
+                        context,
+                        iconColor: Colors.amber.shade800,
+                        showDivider: true,
+                      ),
+                    if (b.taluka != null && b.taluka!.trim().isNotEmpty && b.taluka!.trim().toLowerCase() != 'null')
+                      _buildInfoRow(
+                        Icons.landscape_outlined,
+                        'taluka'.tr,
+                        b.taluka!.trim(),
+                        context,
+                        iconColor: Colors.teal,
+                        showDivider: true,
+                      ),
+                    _buildInfoRow(
+                      Icons.location_city_rounded,
+                      'city'.tr,
+                      b.city ?? 'N/A',
+                      context,
+                      iconColor: Colors.blue,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.location_on_outlined,
+                      'district'.tr,
+                      b.district ?? 'N/A',
+                      context,
+                      iconColor: Colors.purple,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.public_rounded,
+                      'state'.tr,
+                      b.state ?? 'N/A',
+                      context,
+                      iconColor: Colors.indigo,
+                      showDivider: true,
+                    ),
+                    _buildInfoRow(
+                      Icons.pin_drop_outlined,
+                      'pincode'.tr,
+                      b.pincode ?? 'N/A',
+                      context,
+                      iconColor: Colors.redAccent,
+                      showDivider: b.country != null && b.country!.trim().isNotEmpty && b.country!.trim().toLowerCase() != 'null',
+                    ),
+                    if (b.country != null && b.country!.trim().isNotEmpty && b.country!.trim().toLowerCase() != 'null')
+                      _buildInfoRow(
+                        Icons.flag_outlined,
+                        'country'.tr,
+                        b.country!.trim(),
+                        context,
+                        iconColor: Colors.green,
+                        showDivider: false,
+                      ),
+                  ],
+                  context,
+                  headerIcon: Icons.location_on_rounded,
+                  accentColor: Colors.deepOrange,
+                  headerTrailing: GestureDetector(
+                    onTap: () => _openGoogleMaps(b),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.deepOrange.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.deepOrange.withOpacity(0.2)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.map_outlined, size: 13, color: Colors.deepOrange),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Map',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.deepOrange,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  _buildInfoRow(
-                    Icons.location_city,
-                    'district'.tr,
-                    b.district ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.location_on_outlined,
-                    'city'.tr,
-                    b.city ?? 'N/A',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.pin,
-                    'pincode'.tr,
-                    b.pincode ?? 'N/A',
-                    context,
-                  ),
-                ], context),
+                ),
                 const SizedBox(height: 16),
-                _buildInfoCard('additional_information'.tr, [
-                  //  _buildInfoRow(Icons.calendar_today, 'created_at'.tr, b.createdAt != null ? b.createdAt!.split('T')[0] : 'N/A', context),
-                  //  _buildInfoRow(Icons.update, 'last_updated'.tr, b.updatedAt != null ? b.updatedAt!.split('T')[0] : 'N/A', context),
-                  _buildInfoRow(
-                    Icons.shopping_bag_outlined,
-                    'total_products'.tr,
-                    '${b.products?.length ?? 0}',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.design_services_outlined,
-                    'total_services'.tr,
-                    '${b.services?.length ?? 0}',
-                    context,
-                  ),
-                  _buildInfoRow(
-                    Icons.work_outline,
-                    'active_jobs'.tr,
-                    '${controller.businessJobs.where((j) => (j.status ?? '').toLowerCase().trim() != 'pending').length}',
-                    context,
-                  ),
-                ], context),
+                _buildInfoCard(
+                  'additional_information'.tr,
+                  [
+                    _buildStatGrid(b, context),
+                  ],
+                  context,
+                  headerIcon: Icons.insights_rounded,
+                  accentColor: Colors.purple,
+                ),
                 const SizedBox(height: 20),
               ]),
             ),
@@ -2005,6 +2184,133 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
         ],
       );
     });
+  }
+
+  Widget _buildStatGrid(Business b, BuildContext context) {
+    final productsCount = b.products?.length ?? 0;
+    final servicesCount = b.services?.length ?? 0;
+    final jobsCount = controller.businessJobs
+        .where((j) => (j.status ?? '').toLowerCase().trim() != 'pending')
+        .length;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _buildStatCard(
+            title: 'products'.tr,
+            count: '$productsCount',
+            icon: CupertinoIcons.cube_box,
+            color: Colors.blueAccent,
+            onTap: () => _tabController.animateTo(1),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _buildStatCard(
+            title: 'services'.tr,
+            count: '$servicesCount',
+            icon: Icons.design_services_outlined,
+            color: Colors.purple,
+            onTap: () => _tabController.animateTo(2),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _buildStatCard(
+            title: 'jobs'.tr,
+            count: '$jobsCount',
+            icon: Icons.work_outline_rounded,
+            color: Colors.orange,
+            onTap: () => _tabController.animateTo(3),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatCard({
+    required String title,
+    required String count,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withOpacity(0.2)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 18, color: color),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                count,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey[700],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openGoogleMaps(Business b) async {
+    String query = '';
+    if (b.latitude != null &&
+        b.longitude != null &&
+        b.latitude != 0 &&
+        b.longitude != 0) {
+      query = '${b.latitude},${b.longitude}';
+    } else {
+      query = Uri.encodeComponent(_formatFullBusinessAddress(b));
+    }
+    final mapUri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+    if (await canLaunchUrl(mapUri)) {
+      await launchUrl(mapUri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _openUrl(String rawUrl) async {
+    var url = rawUrl.trim();
+    if (url.isEmpty || url.toLowerCase() == 'null' || url.toLowerCase() == 'n/a') return;
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'https://$url';
+    }
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Widget _buildDetailPlaceholderIcon() {
@@ -2017,31 +2323,59 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
   Widget _buildInfoCard(
     String title,
     List<Widget> children,
-    BuildContext context,
-  ) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: context.theme.dividerColor),
+    BuildContext context, {
+    IconData? headerIcon,
+    Color? accentColor,
+    Widget? headerTrailing,
+  }) {
+    final effectiveAccent = accentColor ?? context.theme.primaryColor;
+    return Container(
+      decoration: BoxDecoration(
+        color: context.theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.withOpacity(0.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: context.textTheme.titleMedium?.copyWith(
-                color: context.theme.primaryColor,
-              ),
-              // style: const TextStyle(
-              //   fontSize: 16,
-              //   fontWeight: FontWeight.bold,
-              //   color: Color(0xFF6C63FF),
-              // ),
+            Row(
+              children: [
+                if (headerIcon != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: effectiveAccent.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(headerIcon, size: 18, color: effectiveAccent),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    style: context.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      color: context.textTheme.bodyLarge?.color,
+                    ),
+                  ),
+                ),
+                if (headerTrailing != null) headerTrailing,
+              ],
             ),
             const SizedBox(height: 12),
+            Container(height: 1, color: Colors.grey.withOpacity(0.08)),
+            const SizedBox(height: 6),
             ...children,
           ],
         ),
@@ -2056,24 +2390,47 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
     BuildContext context, {
     bool isGreen = false,
     int? maxLines,
+    Color? iconColor,
+    VoidCallback? onTap,
+    Widget? trailing,
+    bool showDivider = false,
   }) {
-    return Padding(
+    final effectiveIconColor = iconColor ?? context.theme.primaryColor;
+    final rowContent = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 18, color: context.iconColor),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: effectiveIconColor.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: effectiveIconColor),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: context.textTheme.bodyMedium),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey[600],
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: context.textTheme.titleSmall?.copyWith(
-                    color: isGreen ? Colors.green : context.iconColor,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isGreen ? Colors.green.shade700 : (context.textTheme.bodyLarge?.color ?? Colors.black87),
                   ),
                   maxLines: maxLines,
                   overflow: maxLines != null ? TextOverflow.ellipsis : null,
@@ -2081,24 +2438,38 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen>
               ],
             ),
           ),
-          // Expanded(
-          //   child: Text(
-          //     label,
-          //     style: context.textTheme.bodyMedium,
-          //   ),
-          // ),
-          // Text(
-          //     value,
-          //     style: context.textTheme.titleSmall?.copyWith(color: isGreen ? Colors.green : context.iconColor)
-          //   // TextStyle(
-          //   //   fontWeight: FontWeight.w600,
-          //   //   fontSize: 14,
-          //   //   color: isGreen ? Colors.green : Colors.black87,
-          //   // ),
-          // ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing,
+          ] else if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Colors.grey[400]),
+          ],
         ],
       ),
     );
+
+    Widget item = onTap != null
+        ? InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: rowContent,
+          )
+        : rowContent;
+
+    if (showDivider) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          item,
+          Padding(
+            padding: const EdgeInsets.only(left: 50),
+            child: Container(height: 1, color: Colors.grey.withOpacity(0.06)),
+          ),
+        ],
+      );
+    }
+    return item;
   }
 
   Widget _buildShimmerList(BuildContext context) {
@@ -2463,13 +2834,23 @@ class _ExpandableIconLabelState extends State<ExpandableIconLabel> {
                             : TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        isExpanded ? 'less'.tr : 'more'.tr,
-                        style: context.textTheme.bodyMedium?.copyWith(
-                          color: context.theme.primaryColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            isExpanded ? 'less'.tr : 'more'.tr,
+                            style: context.textTheme.bodyMedium?.copyWith(
+                              color: context.theme.primaryColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Icon(
+                            isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                            size: 14,
+                            color: context.theme.primaryColor,
+                          ),
+                        ],
                       ),
                     ],
                   ),

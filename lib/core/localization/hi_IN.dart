@@ -147,8 +147,7 @@ const Map<String, String> hiIN = {
   'country': 'देश',
   'citizenship': 'नागरिकता',
   'state': 'राज्य',
-  //'city': 'शहर',
-  'city': 'जिला',
+  'city': 'शहर',
 
   // Lifestyle Filters
   'eggetarian': 'अंडाहारी',
@@ -839,6 +838,7 @@ const Map<String, String> hiIN = {
   "medium": "मध्यम",
 
   'more': 'और',
+  'less': 'कम',
   'applied_jobs': 'आवेदन की गई नौकरियाँ',
   'search_business_by_name': 'नाम से व्यवसाय खोजें...',
 

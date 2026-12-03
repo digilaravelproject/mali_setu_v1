@@ -147,8 +147,7 @@ const Map<String, String> enUS = {
   'country': 'Country',
   'citizenship': 'Citizenship',
   'state': 'State',
-  //'city': 'City',
-  'city': 'District',
+  'city': 'City',
   "middle_name" : "Middle Name",
 
   // Lifestyle Filters
@@ -860,6 +859,7 @@ const Map<String, String> enUS = {
 
 
   'more' : 'More',
+  'less' : 'Less',
   'applied_jobs' : 'Applied Jobs',
   'search_business_by_name' : 'Search business by name..."',
 

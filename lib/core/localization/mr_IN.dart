@@ -138,8 +138,7 @@ const Map<String, String> mrIN = {
   'country': 'देश',
   'citizenship': 'नागरिकत्व',
   'state': 'राज्य',
-  //'city': 'शहर',
-  'city': 'जिल्हा',
+  'city': 'शहर',
 
   // Lifestyle Filters
   'eggetarian': 'अंडाहारी',
@@ -266,6 +265,7 @@ const Map<String, String> mrIN = {
   'join_now': 'आता सामील व्हा',
   'all_categories': 'सर्व श्रेणी',
   'more': 'अधिक',
+  'less': 'कमी',
 
   // Business Page
   'business_dashboard': 'व्यवसाय डॅशबोर्ड',

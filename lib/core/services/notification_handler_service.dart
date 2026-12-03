@@ -18,6 +18,9 @@ import '../storage/shared_prefs.dart';
 import '../storage/token_manger.dart';
 import '../../features/Auth/service/auth_service.dart';
 import '../../features/business/data/model/res_all_business_model.dart';
+import '../../features/matrimony/data/data_source/matrimony_data_source.dart';
+import '../../features/matrimony/data/repository/matrimony_repository_impl.dart';
+import '../../features/matrimony/domain/repository/matrimony_repository.dart';
 import '../../features/matrimony/presentation/controller/matrimony_chat_controller.dart';
 import '../../features/matrimony/presentation/controller/matrimony_requests_controller.dart';
 import '../../features/matrimony/presentation/page/matrimony_profile_screen.dart';
@@ -1066,6 +1069,18 @@ class NotificationHandlerService extends GetxService {
     // Helper to safely navigate to MatrimonyProfileScreen
     void navigateToMatrimonyProfile(int profileId) {
       debugPrint("💍 [NotificationHandler] Navigating to MatrimonyProfileScreen for profile ID: $profileId");
+      if (!Get.isRegistered<MatrimonyDataSource>()) {
+        Get.lazyPut<MatrimonyDataSource>(
+          () => MatrimonyDataSourceImpl(apiClient: Get.find<ApiClient>()),
+          fenix: true,
+        );
+      }
+      if (!Get.isRegistered<MatrimonyRepository>()) {
+        Get.lazyPut<MatrimonyRepository>(
+          () => MatrimonyRepositoryImpl(dataSource: Get.find<MatrimonyDataSource>()),
+          fenix: true,
+        );
+      }
       if (Get.isRegistered<MatrimonyDetailsController>()) {
         Get.find<MatrimonyDetailsController>().fetchProfileDetails(profileId);
       }

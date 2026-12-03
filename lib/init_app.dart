@@ -8,6 +8,9 @@ import 'core/storage/shared_prefs.dart';
 import 'features/Auth/service/auth_service.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/notification_handler_service.dart';
+import 'features/matrimony/data/data_source/matrimony_data_source.dart';
+import 'features/matrimony/data/repository/matrimony_repository_impl.dart';
+import 'features/matrimony/domain/repository/matrimony_repository.dart';
 
 
 Future<void> initApp() async {
@@ -57,4 +60,18 @@ Future<void> initApp() async {
 
   // Initialize NotificationHandlerService for Push and Deep Navigation
   Get.put(await NotificationHandlerService().init(), permanent: true);
+
+  // Global Matrimony dependencies (ensures cold-start notification deep-links never fail)
+  if (!Get.isRegistered<MatrimonyDataSource>()) {
+    Get.lazyPut<MatrimonyDataSource>(
+      () => MatrimonyDataSourceImpl(apiClient: Get.find<ApiClient>()),
+      fenix: true,
+    );
+  }
+  if (!Get.isRegistered<MatrimonyRepository>()) {
+    Get.lazyPut<MatrimonyRepository>(
+      () => MatrimonyRepositoryImpl(dataSource: Get.find<MatrimonyDataSource>()),
+      fenix: true,
+    );
+  }
 }
