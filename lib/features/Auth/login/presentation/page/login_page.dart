@@ -201,7 +201,7 @@ class LoginPage extends GetWidget<LoginController> {
               ),
               const SizedBox(height: 14),
 
-              // Text under OR: Continue with mobile number(otp)
+              // Text under OR: Continue with email and password
               Center(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -217,13 +217,13 @@ class LoginPage extends GetWidget<LoginController> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.phone_android_rounded,
+                        Icons.email_outlined,
                         size: 16,
                         color: context.theme.primaryColor,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'continue_with_mobile_otp'.tr,
+                        'Continue with email and password',
                         style: TextStyle(
                           color: context.theme.primaryColor,
                           fontWeight: FontWeight.w600,

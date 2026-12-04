@@ -492,27 +492,32 @@ class Product {
 
   List<String> get allImages {
     final Set<String> set = {};
-    if (imagePath != null && imagePath!.trim().isNotEmpty) {
-      final p = imagePath!.trim();
-      set.add(p.startsWith('http') ? p : '${ApiConstants.imageBaseUrl}/${p.replaceFirst(RegExp(r'^/'), '')}');
-    }
-    if (imagePaths != null && imagePaths!.isNotEmpty) {
-      for (final p in imagePaths!) {
-        if (p.trim().isNotEmpty) {
-          final trimmed = p.trim();
-          set.add(trimmed.startsWith('http') ? trimmed : '${ApiConstants.imageBaseUrl}/${trimmed.replaceFirst(RegExp(r'^/'), '')}');
-        }
-      }
-    }
     if (images != null && images!.isNotEmpty) {
       for (final img in images!) {
         if (img.url != null && img.url!.trim().isNotEmpty) {
           set.add(img.url!.trim());
         } else if (img.path != null && img.path!.trim().isNotEmpty) {
-          final p = img.path!.trim();
-          set.add(p.startsWith('http') ? p : '${ApiConstants.imageBaseUrl}/${p.replaceFirst(RegExp(r'^/'), '')}');
+          final p = img.path!.trim().replaceFirst(RegExp(r'^/'), '');
+          final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+          set.add(p.startsWith('http') ? p : '$base/$p');
         }
       }
+      if (set.isNotEmpty) return set.toList();
+    }
+    if (imagePaths != null && imagePaths!.isNotEmpty) {
+      for (final p in imagePaths!) {
+        if (p.trim().isNotEmpty) {
+          final trimmed = p.trim().replaceFirst(RegExp(r'^/'), '');
+          final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+          set.add(trimmed.startsWith('http') ? trimmed : '$base/$trimmed');
+        }
+      }
+      if (set.isNotEmpty) return set.toList();
+    }
+    if (imagePath != null && imagePath!.trim().isNotEmpty) {
+      final p = imagePath!.trim().replaceFirst(RegExp(r'^/'), '');
+      final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+      set.add(p.startsWith('http') ? p : '$base/$p');
     }
     return set.toList();
   }
@@ -595,27 +600,32 @@ class Service {
 
   List<String> get allImages {
     final Set<String> set = {};
-    if (imagePath != null && imagePath!.trim().isNotEmpty) {
-      final p = imagePath!.trim();
-      set.add(p.startsWith('http') ? p : '${ApiConstants.imageBaseUrl}/${p.replaceFirst(RegExp(r'^/'), '')}');
-    }
-    if (imagePaths != null && imagePaths!.isNotEmpty) {
-      for (final p in imagePaths!) {
-        if (p.trim().isNotEmpty) {
-          final trimmed = p.trim();
-          set.add(trimmed.startsWith('http') ? trimmed : '${ApiConstants.imageBaseUrl}/${trimmed.replaceFirst(RegExp(r'^/'), '')}');
-        }
-      }
-    }
     if (images != null && images!.isNotEmpty) {
       for (final img in images!) {
         if (img.url != null && img.url!.trim().isNotEmpty) {
           set.add(img.url!.trim());
         } else if (img.path != null && img.path!.trim().isNotEmpty) {
-          final p = img.path!.trim();
-          set.add(p.startsWith('http') ? p : '${ApiConstants.imageBaseUrl}/${p.replaceFirst(RegExp(r'^/'), '')}');
+          final p = img.path!.trim().replaceFirst(RegExp(r'^/'), '');
+          final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+          set.add(p.startsWith('http') ? p : '$base/$p');
         }
       }
+      if (set.isNotEmpty) return set.toList();
+    }
+    if (imagePaths != null && imagePaths!.isNotEmpty) {
+      for (final p in imagePaths!) {
+        if (p.trim().isNotEmpty) {
+          final trimmed = p.trim().replaceFirst(RegExp(r'^/'), '');
+          final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+          set.add(trimmed.startsWith('http') ? trimmed : '$base/$trimmed');
+        }
+      }
+      if (set.isNotEmpty) return set.toList();
+    }
+    if (imagePath != null && imagePath!.trim().isNotEmpty) {
+      final p = imagePath!.trim().replaceFirst(RegExp(r'^/'), '');
+      final base = ApiConstants.imageBaseUrl.replaceFirst(RegExp(r'/$'), '');
+      set.add(p.startsWith('http') ? p : '$base/$p');
     }
     return set.toList();
   }

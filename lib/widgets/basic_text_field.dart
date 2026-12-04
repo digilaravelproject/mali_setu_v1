@@ -136,7 +136,6 @@ class AppInputTextField extends StatelessWidget {
           onFieldSubmitted: onFieldSubmitted,
           maxLines: maxLines ?? 1,
           autofillHints: hint,
-          onTapOutside: (_) => FocusScope.of(context).unfocus(),
           autovalidateMode: AutovalidateMode.onUserInteraction,
           validator: validator ??
               (isRequired
