@@ -68,15 +68,10 @@ class JobsScreen extends StatelessWidget {
                     ),
                   ),
 
-                  // Action in Top Bar: Refresh for Applied Jobs
+                  // Action in Top Bar
                   Obx(() {
                     if (controller.selectedMainTab.value == 1) {
-                      return IconButton(
-                        icon: const Icon(Icons.refresh_rounded, size: 22, color: Color(0xFF374151)),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () => controller.fetchMyApplications(isRefresh: true),
-                      );
+                      return const SizedBox.shrink();
                     }
                     return const SizedBox.shrink();
                   }),
@@ -547,147 +542,37 @@ class JobsScreen extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: const Color(0xFFE2E8F0),
+          color: Colors.grey.shade300,
           width: 1.0,
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: () {
             if (job != null) {
               Get.toNamed(AppRoutes.jobDetails, arguments: job);
             }
           },
-          borderRadius: BorderRadius.circular(16),
-          splashColor: Colors.black.withOpacity(0.03),
-          highlightColor: Colors.black.withOpacity(0.015),
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Top Header Row: Logo, Job Title & Company/Location, Status Badge
+                // Top Row: Status Badge + Applied Date + Heart
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Company Monogram / Logo
                     Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFFE2E8F0),
-                          width: 1.0,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(11),
-                        child: (logoUrl != null &&
-                                logoUrl.isNotEmpty &&
-                                !logoUrl.contains('null'))
-                            ? CachedNetworkImage(
-                                imageUrl: logoUrl.startsWith('http')
-                                    ? logoUrl
-                                    : "${ApiConstants.imageBaseUrl}$logoUrl",
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => Container(
-                                  color: const Color(0xFFF8FAFC),
-                                  child: const Center(
-                                    child: CupertinoActivityIndicator(radius: 8),
-                                  ),
-                                ),
-                                errorWidget: (context, url, error) =>
-                                    _buildFallbackLogo(companyName),
-                              )
-                            : _buildFallbackLogo(companyName),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-
-                    // Job Title & Company Name
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            job?.title ?? 'Applied Job',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  companyName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF475569),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              const Text(
-                                "•",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF94A3B8),
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              const Icon(
-                                CupertinoIcons.location_solid,
-                                size: 12,
-                                color: Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 2),
-                              Flexible(
-                                child: Text(
-                                  location,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w400,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Status Badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: statusBgColor,
                         borderRadius: BorderRadius.circular(6),
@@ -695,89 +580,103 @@ class JobsScreen extends StatelessWidget {
                       child: Text(
                         statusText,
                         style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
                           color: statusColor,
-                          letterSpacing: 0.1,
                         ),
                       ),
                     ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-
-                // Tags Row: Employment Type, Workplace Type, Experience Level
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _buildTagChip(
-                      label: employmentType,
-                      bgColor: _getTypeBackgroundColor(employmentType),
-                      textColor: _getTypeTextColor(employmentType),
-                    ),
-                    if (workplaceType != null && workplaceType.isNotEmpty)
-                      _buildTagChip(
-                        label: workplaceType,
-                        bgColor: const Color(0xFFEFF6FF),
-                        textColor: const Color(0xFF2563EB),
-                      ),
-                    if (expLevel != null && expLevel.isNotEmpty)
-                      _buildTagChip(
-                        label: expLevel,
-                        bgColor: const Color(0xFFF1F5F9),
-                        textColor: const Color(0xFF475569),
-                      ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-                const Divider(color: Color(0xFFF1F5F9), height: 1, thickness: 1),
-                const SizedBox(height: 10),
-
-                // Bottom Row: Salary & Applied Date
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // Salary
-                    Expanded(
-                      child: Text(
-                        salary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.1,
+                    const Spacer(),
+                    if (appliedDateFormatted.isNotEmpty) ...[
+                      Text(
+                        'Applied $appliedDateFormatted',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-
-                    // Applied Date
-                    if (appliedDateFormatted.isNotEmpty)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.calendar_today_rounded,
-                            size: 12,
-                            color: Color(0xFF94A3B8),
+                      const SizedBox(width: 10),
+                    ],
+                    if (job?.id != null)
+                      Obx(() {
+                        final jobsCtrl = Get.find<JobsController>();
+                        final isFav =
+                            jobsCtrl.favoriteJobIds.contains(job!.id);
+                        return GestureDetector(
+                          onTap: () => jobsCtrl.toggleFavorite(job.id),
+                          behavior: HitTestBehavior.opaque,
+                          child: Icon(
+                            isFav
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 21,
+                            color: isFav ? Colors.red : Colors.grey[600],
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Applied $appliedDateFormatted',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
+                        );
+                      }),
                   ],
                 ),
+                const SizedBox(height: 8),
+
+                // Job Title
+                Text(
+                  job?.title ?? 'Applied Job',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF111827),
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 6),
+
+                // Company Name
+                Text(
+                  companyName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w400,
+                    color: Colors.grey[800],
+                  ),
+                ),
+                const SizedBox(height: 2),
+
+                // Location
+                Text(
+                  location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey[600],
+                  ),
+                ),
+
+                // Job Type Pill
+                if (employmentType.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      employmentType,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
