@@ -4,6 +4,7 @@ import 'package:edu_cluezer/features/Auth/service/auth_service.dart';
 import 'package:edu_cluezer/features/blogs/presentation/screens/blogs_screen.dart';
 import 'package:edu_cluezer/features/Auth/login/data/model/res_login_model.dart';
 import 'package:edu_cluezer/core/routes/app_routes.dart';
+import 'package:edu_cluezer/features/volunteer/pages/volunteer_directory_screen.dart';
 import 'package:edu_cluezer/features/business/presentation/page/business_page.dart';
 import 'package:edu_cluezer/features/settings/controller/settings_controller.dart';
 import 'package:flutter/cupertino.dart';
@@ -128,6 +129,11 @@ class SettingsScreen extends GetWidget<SettingsController> {
                       title: 'applied_jobs'.tr,
                       icon: CupertinoIcons.bag,
                       onTap: () => Get.toNamed(AppRoutes.appliedJobList),
+                    ),
+                    _SettingsItem(
+                      title: 'volunteers'.tr,
+                      icon: Icons.volunteer_activism_rounded,
+                      onTap: () => Get.to(() => const VolunteerDirectoryScreen()),
                     ),
                   ],
                 ],

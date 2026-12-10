@@ -230,18 +230,14 @@ class DeepLinkService extends GetxService {
       return;
     }
 
-    final firstSeg = uri.pathSegments.isNotEmpty ? uri.pathSegments.first.toLowerCase() : '';
-
-    // Public routes (blogs, business) can be viewed directly even if auth is still settling
-    final bool isPublicRoute = firstSeg == 'blog' ||
-        firstSeg == 'blogs' ||
-        firstSeg == 'business' ||
-        firstSeg == 'businesses';
-
-    // If user is NOT logged in for a private route: Save pending deep link for after login
-    if (!isUserLoggedIn && !isPublicRoute) {
-      print('DeepLinkService: User NOT logged in for private route. Storing pending deep link: $uri');
+    // Require login for all deep links (except register/referral handled above)
+    final bool loggedIn = await checkUserLoggedInAsync();
+    if (!loggedIn) {
+      print('DeepLinkService: User NOT logged in. Redirecting to login and storing pending deep link: $uri');
       pendingDeepLinkUri = uri;
+      if (Get.currentRoute != AppRoutes.login) {
+        Get.offAllNamed(AppRoutes.login);
+      }
       return;
     }
 

@@ -87,6 +87,8 @@ class ApiConstants {
     static const String donationVerifyPayment = "donation/verify-payment";
 
     // Volunteer Api
+    static const String volunteers = "volunteers";
+    static const String volunteersSearch = "volunteers/search";
     static const String volunteerConvert = "volunteer/convert";
     static const String volunteerProfile = "volunteer/profile";
     static const String allVolunteer = "volunteer/opportunities";

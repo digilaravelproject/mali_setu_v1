@@ -160,6 +160,8 @@ class VolunteerUser {
   String? city;
   String? sector;
   String? district;
+  String? taluka;
+  String? village;
   String? destination;
   String? userType;
   String? casteVerificationStatus;
@@ -195,6 +197,8 @@ class VolunteerUser {
     this.city,
     this.sector,
     this.district,
+    this.taluka,
+    this.village,
     this.destination,
     this.userType,
     this.casteVerificationStatus,
@@ -232,6 +236,8 @@ class VolunteerUser {
       city: json['city'],
       sector: json['sector'],
       district: json['district'],
+      taluka: json['taluka'],
+      village: json['village'],
       destination: json['destination'],
       userType: json['user_type'],
       casteVerificationStatus: json['caste_verification_status'],
