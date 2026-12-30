@@ -52,7 +52,12 @@ class CreateJobController extends GetxController {
   final titleCtrl = TextEditingController();
   final descriptionCtrl = TextEditingController();
   final requirementsCtrl = TextEditingController();
+  final requirementInputCtrl = TextEditingController();
+  final RxList<String> requirementPoints = <String>[].obs;
+
   final salaryRangeCtrl = TextEditingController();
+  final minSalaryCtrl = TextEditingController();
+  final maxSalaryCtrl = TextEditingController();
   final locationCtrl = TextEditingController();
   
   final countryCtrl = TextEditingController();
@@ -321,6 +326,8 @@ class CreateJobController extends GetxController {
     descriptionCtrl.addListener(() => errors.remove('description'));
     requirementsCtrl.addListener(() => errors.remove('requirements'));
     salaryRangeCtrl.addListener(() => errors.remove('salary'));
+    minSalaryCtrl.addListener(_syncSalaryRange);
+    maxSalaryCtrl.addListener(_syncSalaryRange);
     locationCtrl.addListener(() => errors.remove('location'));
     deadlineCtrl.addListener(() => errors.remove('deadline'));
     expiryCtrl.addListener(() => errors.remove('expiry'));
@@ -394,7 +401,25 @@ class CreateJobController extends GetxController {
     titleCtrl.text = job.title ?? '';
     descriptionCtrl.text = job.description ?? '';
     requirementsCtrl.text = job.requirements ?? '';
+    requirementPoints.assignAll(
+      (job.requirements ?? '')
+          .split('\n')
+          .map((e) => e.replaceFirst(RegExp(r'^[•\-\*]\s*'), '').trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+    );
+
     salaryRangeCtrl.text = job.salaryRange ?? '';
+    final sal = (job.salaryRange ?? '').trim();
+    if (sal.contains('-')) {
+      final parts = sal.split('-');
+      minSalaryCtrl.text = parts[0].replaceAll(RegExp(r'[^0-9]'), '').trim();
+      maxSalaryCtrl.text =
+          parts.length > 1 ? parts[1].replaceAll(RegExp(r'[^0-9]'), '').trim() : '';
+    } else {
+      minSalaryCtrl.text = sal.replaceAll(RegExp(r'[^0-9]'), '').trim();
+      maxSalaryCtrl.clear();
+    }
     locationCtrl.text = job.location ?? '';
     
     jobTypeCtrl.text = job.jobType ?? '';
@@ -421,7 +446,11 @@ class CreateJobController extends GetxController {
     titleCtrl.clear();
     descriptionCtrl.clear();
     requirementsCtrl.clear();
+    requirementInputCtrl.clear();
+    requirementPoints.clear();
     salaryRangeCtrl.clear();
+    minSalaryCtrl.clear();
+    maxSalaryCtrl.clear();
     locationCtrl.clear();
     jobTypeCtrl.clear();
     experienceCtrl.clear();
@@ -433,6 +462,35 @@ class CreateJobController extends GetxController {
     selectedSkills.clear();
   }
 
+  void _syncSalaryRange() {
+    final min = minSalaryCtrl.text.trim();
+    final max = maxSalaryCtrl.text.trim();
+    if (min.isNotEmpty && max.isNotEmpty) {
+      salaryRangeCtrl.text = '$min - $max';
+    } else if (min.isNotEmpty) {
+      salaryRangeCtrl.text = min;
+    } else if (max.isNotEmpty) {
+      salaryRangeCtrl.text = max;
+    } else {
+      salaryRangeCtrl.clear();
+    }
+  }
+
+  void addRequirementPoint() {
+    final text = requirementInputCtrl.text.trim();
+    if (text.isEmpty) return;
+    requirementPoints.add(text);
+    requirementInputCtrl.clear();
+    requirementsCtrl.text = requirementPoints.map((e) => '• $e').join('\n');
+    errors.remove('requirements');
+  }
+
+  void removeRequirementPoint(int index) {
+    if (index < 0 || index >= requirementPoints.length) return;
+    requirementPoints.removeAt(index);
+    requirementsCtrl.text = requirementPoints.map((e) => '• $e').join('\n');
+  }
+
   @override
   void onClose() {
     categoryCtrl.removeListener(_onCategoryChanged);
@@ -440,7 +498,10 @@ class CreateJobController extends GetxController {
     titleCtrl.dispose();
     descriptionCtrl.dispose();
     requirementsCtrl.dispose();
+    requirementInputCtrl.dispose();
     salaryRangeCtrl.dispose();
+    minSalaryCtrl.dispose();
+    maxSalaryCtrl.dispose();
     locationCtrl.dispose();
     countryCtrl.dispose();
     stateCtrl.dispose();

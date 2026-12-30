@@ -346,14 +346,17 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                     ],
 
                     // Quick Stats Row
-                    Row(
-                      children: [
-                        _buildStatCard(context, Icons.currency_rupee, 'salary'.tr, job.salaryRange ?? "N/A"),
-                        const SizedBox(width: 12),
-                        _buildStatCard(context, Icons.work_outline, 'job_type'.tr, job.jobType ?? "N/A"),
-                        const SizedBox(width: 12),
-                        _buildStatCard(context, Icons.groups_outlined, 'experience_level'.tr, job.experienceLevel ?? 'entry_level'.tr),
-                      ],
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildStatCard(context, Icons.currency_rupee, 'salary'.tr, job.salaryRange ?? "N/A"),
+                          const SizedBox(width: 12),
+                          _buildStatCard(context, Icons.work_outline, 'job_type'.tr, job.jobType ?? "N/A"),
+                          const SizedBox(width: 12),
+                          _buildStatCard(context, Icons.groups_outlined, 'experience_level'.tr, job.experienceLevel ?? 'entry_level'.tr),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 24),
 
@@ -370,11 +373,34 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                     if (job.requirements != null && job.requirements!.isNotEmpty) ...[
                       _buildSectionHeader(context, 'requirements'.tr),
                       const SizedBox(height: 12),
-                      Text(
-                        job.requirements!,
-                        style: context.textTheme.bodyMedium?.copyWith(height: 1.5),
-                      ),
-                      const SizedBox(height: 24),
+                      ...job.requirements!
+                          .split('\n')
+                          .map((e) => e.replaceFirst(RegExp(r'^[•\-\*]\s*'), '').trim())
+                          .where((e) => e.isNotEmpty)
+                          .map((point) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Icon(
+                                        Icons.circle,
+                                        size: 7,
+                                        color: context.theme.primaryColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        point,
+                                        style: context.textTheme.bodyMedium?.copyWith(height: 1.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )),
+                      const SizedBox(height: 16),
                     ],
 
                     // Section: Skills
@@ -541,7 +567,11 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
             const SizedBox(height: 4),
             Text(label, style: context.textTheme.bodySmall?.copyWith(fontSize: 10)),
             const SizedBox(height: 2),
-            Text(value, style: context.textTheme.titleSmall?.copyWith(fontSize: 12, fontWeight: FontWeight.bold), textAlign: TextAlign.center, maxLines: 1),
+            Text(
+              value,
+              style: context.textTheme.titleSmall?.copyWith(fontSize: 12, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),

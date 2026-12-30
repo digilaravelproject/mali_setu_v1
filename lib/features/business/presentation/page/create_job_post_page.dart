@@ -73,30 +73,180 @@ class CreateJobPage extends GetWidget<CreateJobController> {
             )),
             // const SizedBox(height: 8),
 
-            Obx(() => AppInputTextField(
-              label: 'requirements'.tr,
-              isRequired: true,
-              hintText: 'requirements_hint'.tr,
-              textInputType: TextInputType.text,
-              controller: controller.requirementsCtrl,
-              maxLines: 4,
-              validator: (value) =>
-                  FormValidator.jobDescription(value, 'requirements'.tr),
-              errorText: controller.errors['requirements'],
-            )),
+            // Point-by-point Requirements
+            Obx(() {
+              final err = controller.errors['requirements'];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'requirements'.tr,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const Text(
+                        ' *',
+                        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller.requirementInputCtrl,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => controller.addRequirementPoint(),
+                          decoration: InputDecoration(
+                            hintText: 'Add a requirement point...',
+                            hintStyle: Theme.of(context).textTheme.bodyMedium,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: controller.addRequirementPoint,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (err != null && err.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      err,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                    ),
+                  ],
+                  if (controller.requirementPoints.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ...List.generate(controller.requirementPoints.length, (i) {
+                      final pt = controller.requirementPoints[i];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.grey.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.circle,
+                                size: 7, color: Theme.of(context).primaryColor),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                pt,
+                                style: const TextStyle(
+                                    fontSize: 13.5, color: Colors.black87),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => controller.removeRequirementPoint(i),
+                              child: Icon(Icons.close_rounded,
+                                  size: 18, color: Colors.grey.shade600),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              );
+            }),
             const SizedBox(height: 12),
 
             SectionTitle('job_details'.tr),
 
-            Obx(() => AppInputTextField(
-              label: 'salary_range'.tr,
-              isRequired: true,
-              hintText: 'salary_range_hint'.tr,
-              textInputType: TextInputType.number,
-              controller: controller.salaryRangeCtrl,
-              validator: (v) => v!.isEmpty ? 'salary_required'.tr : null,
-              errorText: controller.errors['salary'],
-            )),
+            // Min - Max Salary Range
+            Obx(() {
+              final err = controller.errors['salary'];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'salary_range'.tr,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const Text(
+                        ' *',
+                        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller.minSalaryCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: 'Min (₹)',
+                            prefixText: '₹ ',
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          '-',
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: controller.maxSalaryCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: 'Max (₹)',
+                            prefixText: '₹ ',
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (err != null && err.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      err,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                    ),
+                  ],
+                ],
+              );
+            }),
             // const SizedBox(height: 8),
             Obx(() => SingleDropdown(
               controller: controller.jobTypeCtrl,
