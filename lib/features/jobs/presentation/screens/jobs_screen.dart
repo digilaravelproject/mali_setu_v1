@@ -629,6 +629,7 @@ class JobsScreen extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF111827),
                     height: 1.25,
+
                   ),
                 ),
                 const SizedBox(height: 6),
