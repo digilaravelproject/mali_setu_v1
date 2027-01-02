@@ -1,12 +1,14 @@
 class ProductEnquiryRequest {
   final int? productId;
   final int? serviceId;
+  final int? quantity;
   final double price;
   final String description;
 
   ProductEnquiryRequest({
     this.productId,
     this.serviceId,
+    this.quantity,
     required this.price,
     required this.description,
   });
@@ -21,6 +23,9 @@ class ProductEnquiryRequest {
     }
     if (serviceId != null) {
       map['service_id'] = serviceId;
+    }
+    if (quantity != null) {
+      map['quantity'] = quantity;
     }
     return map;
   }

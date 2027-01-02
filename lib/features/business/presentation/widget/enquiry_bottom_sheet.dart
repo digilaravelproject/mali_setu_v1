@@ -80,6 +80,7 @@ class EnquiryBottomSheet extends StatefulWidget {
 class _EnquiryBottomSheetState extends State<EnquiryBottomSheet> {
   late TextEditingController _messageController;
   late TextEditingController _priceController;
+  int _quantity = 1;
   bool _isSubmittingApi = false;
 
   @override
@@ -140,6 +141,7 @@ class _EnquiryBottomSheetState extends State<EnquiryBottomSheet> {
       final success = await controller.sendEnquiry(
         productId: widget.productId,
         serviceId: widget.serviceId,
+        quantity: _quantity,
         price: price,
         description: description,
       );
@@ -384,6 +386,48 @@ class _EnquiryBottomSheetState extends State<EnquiryBottomSheet> {
                           ],
                         ),
                       ),
+                      if ((widget.contactPhone != null && widget.contactPhone!.trim().isNotEmpty) ||
+                          (widget.contactEmail != null && widget.contactEmail!.trim().isNotEmpty)) ...[
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.contactPhone != null && widget.contactPhone!.trim().isNotEmpty)
+                              InkWell(
+                                onTap: _makePhoneCall,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.call_rounded, size: 18, color: Colors.green),
+                                ),
+                              ),
+                            if (widget.contactPhone != null &&
+                                widget.contactPhone!.trim().isNotEmpty &&
+                                widget.contactEmail != null &&
+                                widget.contactEmail!.trim().isNotEmpty)
+                              const SizedBox(width: 6),
+                            if (widget.contactEmail != null && widget.contactEmail!.trim().isNotEmpty)
+                              InkWell(
+                                onTap: _sendEmail,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: primaryColor.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(Icons.email_rounded, size: 18, color: primaryColor),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -432,6 +476,103 @@ class _EnquiryBottomSheetState extends State<EnquiryBottomSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF9FAFB),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Quantity',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF374151),
+                                ),
+                              ),
+                              if ((double.tryParse(_priceController.text.trim()) ?? 0) > 0)
+                                Text(
+                                  'Est. Total: ₹${((double.tryParse(_priceController.text.trim()) ?? 0) * _quantity).toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: primaryColor,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              InkWell(
+                                onTap: () {
+                                  if (_quantity > 1) {
+                                    setState(() => _quantity--);
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: _quantity > 1
+                                        ? Colors.white
+                                        : Colors.grey.shade100,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                                  ),
+                                  child: Icon(
+                                    Icons.remove_rounded,
+                                    size: 18,
+                                    color: _quantity > 1
+                                        ? Colors.black87
+                                        : Colors.grey.shade400,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 40,
+                                child: Text(
+                                  '$_quantity',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF111827),
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () {
+                                  setState(() => _quantity++);
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: primaryColor,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_rounded,
+                                    size: 18,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                 ],
 
                 // Message Input label
@@ -515,85 +656,7 @@ class _EnquiryBottomSheetState extends State<EnquiryBottomSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
-
-                  // Divider with "OR Contact Directly"
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: Colors.grey.shade300)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          'OR DIRECT CONTACT',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.grey.shade500,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: Divider(color: Colors.grey.shade300)),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
                 ],
-
-                // Call & Email Row
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 46,
-                        child: OutlinedButton.icon(
-                          onPressed: _makePhoneCall,
-                          icon: Icon(Icons.call_outlined, size: 18, color: primaryColor),
-                          label: Text(
-                            'Call Now',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: primaryColor,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: primaryColor.withValues(alpha: 0.5)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (widget.contactEmail != null &&
-                        widget.contactEmail!.trim().isNotEmpty) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: SizedBox(
-                          height: 46,
-                          child: OutlinedButton.icon(
-                            onPressed: _sendEmail,
-                            icon: const Icon(Icons.email_outlined,
-                                size: 18, color: Color(0xFF4B5563)),
-                            label: const Text(
-                              'Email',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF4B5563),
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFFD1D5DB)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
               ],
             ),
           ),

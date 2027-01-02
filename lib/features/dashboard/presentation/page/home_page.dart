@@ -431,6 +431,21 @@ class HomePage extends GetWidget<HomeController> {
                               },
                             ),
 
+                            const SizedBox(height: 12),
+
+                            // Webinars Card
+                            _buildPromoCard(
+                              context,
+                              tag: 'webinars'.tr != 'webinars' ? 'webinars'.tr : 'WEBINARS',
+                              title: 'Live & Upcoming Webinars',
+                              subtitle: 'Join interactive sessions, learn from experts & grow your skills',
+                              icon: Icons.ondemand_video_rounded,
+                              buttonText: 'Explore Webinars',
+                              onTap: () => Get.toNamed(AppRoutes.webinars),
+                              color1: const Color(0xFF0EA5E9),
+                              color2: const Color(0xFF0284C7),
+                            ),
+
                             // Upcoming Webinars Section (placed above Top Champions)
                             if (controller.upcomingWebinars.isNotEmpty) ...[
                               const SizedBox(height: 18),
@@ -639,25 +654,27 @@ class HomePage extends GetWidget<HomeController> {
       }
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color1.withValues(alpha: 0.25), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
+    return _InteractiveScaleCard(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color1.withValues(alpha: 0.25), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
             child: Row(
@@ -833,6 +850,7 @@ class HomePage extends GetWidget<HomeController> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -1796,5 +1814,37 @@ class HomePage extends GetWidget<HomeController> {
       if (word.isEmpty) return word;
       return word[0].toUpperCase() + word.substring(1).toLowerCase();
     }).join(' ');
+  }
+}
+
+class _InteractiveScaleCard extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+
+  const _InteractiveScaleCard({
+    required this.child,
+    required this.onTap,
+  });
+
+  @override
+  State<_InteractiveScaleCard> createState() => _InteractiveScaleCardState();
+}
+
+class _InteractiveScaleCardState extends State<_InteractiveScaleCard> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => _isPressed = true),
+      onPointerUp: (_) => setState(() => _isPressed = false),
+      onPointerCancel: (_) => setState(() => _isPressed = false),
+      child: AnimatedScale(
+        scale: _isPressed ? 0.975 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
   }
 }

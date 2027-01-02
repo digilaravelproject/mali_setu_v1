@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../../../../../core/routes/app_routes.dart';
+import '../../../service/auth_service.dart';
 import '../../../../../core/services/deep_link_service.dart';
 import '../../../../../core/helper/form_validator.dart';
 import '../../../../../core/helper/pincode_helper.dart';
@@ -760,24 +761,43 @@ class RegisterController extends GetxController {
         await SharedPrefs.remove(AppConstants.pendingReferralCodePref);
 
         // Save token if available
-        if (response.data?.token != null && response.data!.token!.isNotEmpty) {
+        final hasToken =
+            response.data?.token != null && response.data!.token!.isNotEmpty;
+        if (hasToken) {
           await TokenManager.saveToken(response.data!.token!);
+          await SharedPrefs.setBool(AppConstants.isLoggedInPref, true);
         }
 
         // Save user data if available
         if (response.data?.user != null) {
+          final user = response.data!.user!;
           await SharedPrefs.setString(
             AppConstants.userDataPref,
-            jsonEncode(response.data!.user!.toJson()),
+            jsonEncode(user.toJson()),
           );
+          if (user.userType != null && user.userType!.isNotEmpty) {
+            await SharedPrefs.setString(
+                AppConstants.userTypePref, user.userType!);
+          }
+          if (Get.isRegistered<AuthService>()) {
+            final authService = Get.find<AuthService>();
+            if (hasToken) {
+              authService.isLoggedIn.value = true;
+              await authService.refreshProfile();
+            }
+          }
         }
 
         CustomSnackBar.showSuccess(
           message: response.messageString ?? "Registration completed successfully",
         );
 
-        await Future.delayed(const Duration(seconds: 2));
-        Get.offAllNamed(AppRoutes.login);
+        await Future.delayed(const Duration(milliseconds: 800));
+        if (hasToken) {
+          Get.offAllNamed(AppRoutes.dashboard);
+        } else {
+          Get.offAllNamed(AppRoutes.login);
+        }
       } else {
         CustomSnackBar.showError(
             message: response.messageString ?? "Registration failed");

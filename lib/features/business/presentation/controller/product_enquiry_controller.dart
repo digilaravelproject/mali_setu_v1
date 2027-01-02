@@ -14,6 +14,7 @@ class ProductEnquiryController extends GetxController {
   Future<bool> sendEnquiry({
     int? productId,
     int? serviceId,
+    int? quantity,
     required double price,
     required String description,
   }) async {
@@ -33,6 +34,7 @@ class ProductEnquiryController extends GetxController {
       final request = ProductEnquiryRequest(
         productId: productId,
         serviceId: serviceId,
+        quantity: quantity,
         price: price,
         description: cleanDesc,
       );

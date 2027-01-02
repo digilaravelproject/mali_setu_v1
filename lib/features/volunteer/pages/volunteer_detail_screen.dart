@@ -3,6 +3,7 @@ import 'package:edu_cluezer/core/constent/api_constants.dart';
 import 'package:edu_cluezer/core/network/api_client.dart';
 import 'package:edu_cluezer/core/styles/app_colors.dart';
 import 'package:edu_cluezer/features/volunteer/data/model/volunteer_profile_model.dart';
+import 'package:edu_cluezer/features/volunteer/pages/volunteer_member_tree_screen.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -355,128 +356,58 @@ class _VolunteerDetailScreenState extends State<VolunteerDetailScreen> {
                         ],
                       ],
                     ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
-                  // Network / Team Bento Card
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.groups_rounded,
-                                color: AppColors.primary, size: 20),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Team & Network',
+                  // Compact Network Tree Tile (no count boxes)
+                  InkWell(
+                    onTap: () {
+                      final id = _volunteer.userId ?? _volunteer.user?.id;
+                      if (id != null) {
+                        Get.to(() => VolunteerMemberTreeScreen(
+                              volunteerId: id,
+                              volunteerName: u?.name ?? 'Volunteer',
+                            ));
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.25)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(Icons.account_tree_rounded,
+                                size: 18, color: AppColors.primary),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'View Network Tree',
                               style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.black87,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        if (_isLoadingTeam)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(12),
-                              child: CircularProgressIndicator(),
-                            ),
-                          )
-                        else ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildBentoStat(
-                                  value: '$_totalReferrals',
-                                  label: 'Total Members',
-                                  color: AppColors.primary,
-                                  icon: Icons.people_alt_rounded,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _buildBentoStat(
-                                  value: '$_activeReferrals',
-                                  label: 'Active Members',
-                                  color: Colors.green,
-                                  icon: Icons.verified_rounded,
-                                ),
-                              ),
-                            ],
                           ),
-                          if (_teamMembers.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              'Connected Members',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              height: 74,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: _teamMembers.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 12),
-                                itemBuilder: (_, i) {
-                                  final m = _teamMembers[i];
-                                  final map =
-                                      m is Map ? m : <String, dynamic>{};
-                                  final mName =
-                                      (map['name'] ?? 'Member').toString();
-                                  return SizedBox(
-                                    width: 60,
-                                    child: Column(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 22,
-                                          backgroundColor: AppColors.primary
-                                              .withValues(alpha: 0.12),
-                                          child: Text(
-                                            mName.isNotEmpty
-                                                ? mName[0].toUpperCase()
-                                                : 'M',
-                                            style: TextStyle(
-                                              color: AppColors.primary,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 5),
-                                        Text(
-                                          mName,
-                                          style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w500),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
+                          Icon(Icons.arrow_forward_ios_rounded,
+                              size: 14, color: Colors.grey[500]),
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
                   // 2-Column Occupation & Referral Code
                   Row(

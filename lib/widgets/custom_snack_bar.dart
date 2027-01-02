@@ -217,7 +217,7 @@ class _SnackBarContent extends StatelessWidget {
     switch (type) {
       case SnackBarType.success: return 'Success';
       case SnackBarType.warning: return 'Warning';
-      case SnackBarType.error: return 'Error';
+      case SnackBarType.error: return 'Attention';
       case SnackBarType.info: return 'Info';
     }
   }
