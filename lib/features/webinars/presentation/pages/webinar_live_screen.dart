@@ -1270,7 +1270,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       builder: (sheetCtx) {
         return Obx(() {
           final isSharing = _pip.isScreenSharing.value;
-          final isSpeakerOn = _pip.isSpeakerPhoneOn.value;
           final isCamOn = _pip.isCameraOn.value;
           return Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -1307,15 +1306,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           _toggleScreenShare();
-                        },
-                      ),
-                      _buildMoreOptionTile(
-                        icon: isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                        label: "Audio Output",
-                        isActive: _pip.audioRoute.value != 'off',
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          _openAudioRouteSheet();
                         },
                       ),
                       _buildMoreOptionTile(
