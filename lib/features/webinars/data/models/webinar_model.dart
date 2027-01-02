@@ -13,6 +13,10 @@ class Webinar {
   final String bannerUrl;
   final String videoThumbnailUrl;
   final WebinarSpeaker speaker;
+  final String hostName;
+  final String hostDetails;
+  final int? createdBy;
+  final List<String> presentationDefaults;
   int registeredCount;
   bool isRegistered;
   final bool isLive;
@@ -37,6 +41,10 @@ class Webinar {
     required this.bannerUrl,
     required this.videoThumbnailUrl,
     required this.speaker,
+    this.hostName = '',
+    this.hostDetails = '',
+    this.createdBy,
+    this.presentationDefaults = const [],
     this.registeredCount = 0,
     this.isRegistered = false,
     this.isLive = false,
@@ -91,18 +99,40 @@ class Webinar {
     final String timeString = "${DateFormat('hh:mm a').format(startDt)} - ${DateFormat('hh:mm a').format(endDt)}";
     final String duration = "${json['duration_minutes'] ?? 60} Mins";
 
-    // Speaker (only from API, no fake static data)
-    String speakerName = (json['speaker_name'] ?? '').toString().trim();
-    if (speakerName == 'null') {
-      speakerName = '';
+    String cleanStr(dynamic val) {
+      if (val == null) return '';
+      final s = val.toString().trim();
+      return s == 'null' ? '' : s;
     }
+
+    final int? createdBy = json['created_by'] is int
+        ? json['created_by'] as int
+        : int.tryParse(json['created_by']?.toString() ?? '');
+    final String hostName = cleanStr(json['host_name']);
+    final String hostDetails = cleanStr(json['host_details']);
+
+    // Speaker (from API speaker_name, fallback to host_name)
+    String speakerName = cleanStr(json['speaker_name']);
+    if (speakerName.isEmpty) {
+      speakerName = hostName;
+    }
+    final String speakerBio = cleanStr(json['speaker_bio']).isNotEmpty
+        ? cleanStr(json['speaker_bio'])
+        : hostDetails;
     final speaker = WebinarSpeaker(
       name: speakerName,
-      role: (json['speaker_role'] ?? '').toString(),
-      photo: (json['speaker_photo'] ?? '').toString(),
-      bio: (json['speaker_bio'] ?? '').toString(),
-      organization: (json['speaker_organization'] ?? '').toString(),
+      role: cleanStr(json['speaker_role']),
+      photo: cleanStr(json['speaker_photo']),
+      bio: speakerBio,
+      organization: cleanStr(json['speaker_organization']),
     );
+
+    final List<String> presentationDefaults = json['presentation_defaults'] is List
+        ? (json['presentation_defaults'] as List)
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const [];
 
     // Banner URL
     String banner = '';
@@ -167,6 +197,10 @@ class Webinar {
       bannerUrl: banner,
       videoThumbnailUrl: videoThumbnailUrl,
       speaker: speaker,
+      hostName: hostName,
+      hostDetails: hostDetails,
+      createdBy: createdBy,
+      presentationDefaults: presentationDefaults,
       registeredCount: regCount,
       isRegistered: isReg,
       isLive: isLive,
@@ -195,6 +229,10 @@ class Webinar {
     String? bannerUrl,
     String? videoThumbnailUrl,
     WebinarSpeaker? speaker,
+    String? hostName,
+    String? hostDetails,
+    int? createdBy,
+    List<String>? presentationDefaults,
     int? registeredCount,
     bool? isRegistered,
     bool? isLive,
@@ -219,6 +257,10 @@ class Webinar {
       bannerUrl: bannerUrl ?? this.bannerUrl,
       videoThumbnailUrl: videoThumbnailUrl ?? this.videoThumbnailUrl,
       speaker: speaker ?? this.speaker,
+      hostName: hostName ?? this.hostName,
+      hostDetails: hostDetails ?? this.hostDetails,
+      createdBy: createdBy ?? this.createdBy,
+      presentationDefaults: presentationDefaults ?? this.presentationDefaults,
       registeredCount: registeredCount ?? this.registeredCount,
       isRegistered: isRegistered ?? this.isRegistered,
       isLive: isLive ?? this.isLive,

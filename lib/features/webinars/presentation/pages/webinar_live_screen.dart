@@ -681,13 +681,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   String _hostDisplayName() {
+    final host = widget.webinar.hostName.trim();
+    if (host.isNotEmpty) return host;
     final name = widget.webinar.speaker.name.trim();
     return name.isNotEmpty ? name : "Host";
   }
 
   String _hostPillLabel() {
-    final name = widget.webinar.speaker.name.trim();
-    return name.isNotEmpty ? "$name (Host)" : "Host";
+    final name = _hostDisplayName();
+    return name == "Host" ? "Host" : "$name (Host)";
   }
 
   String _remoteDisplayName(int uid, int? hostUid) {
