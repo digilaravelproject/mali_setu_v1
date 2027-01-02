@@ -112,13 +112,13 @@ class WebinarPipService extends GetxService {
   Future<void> selectAudioRoute(String route) async {
     try {
       if (route == 'off') {
-        await engine?.muteAllRemoteAudioStreams(true);
+        await engine?.adjustPlaybackSignalVolume(0);
         isSpeakerPhoneOn.value = false;
         audioRoute.value = 'off';
         return;
       }
 
-      await engine?.muteAllRemoteAudioStreams(false);
+      await engine?.adjustPlaybackSignalVolume(100);
       if (Platform.isAndroid) {
         await _audioChannel.invokeMethod('setAudioRoute', {'route': route});
       }
