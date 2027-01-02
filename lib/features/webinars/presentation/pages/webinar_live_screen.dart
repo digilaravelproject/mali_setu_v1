@@ -2108,10 +2108,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         name: m.name.isNotEmpty ? m.name : "Member ${m.id}",
                         photo: m.photo,
                         isLive: m.isLive,
-                        isLeft: m.hasLeft,
-                        badgeText: m.isLive
-                            ? "Joined"
-                            : (m.hasLeft ? "Left" : "Registered"),
+                        isLeft: !m.isLive,
+                        badgeText: m.isLive ? "Joined" : "Left",
                         avatarColor: const Color(0xFF1A73E8),
                       ),
                       const SizedBox(height: 10),
