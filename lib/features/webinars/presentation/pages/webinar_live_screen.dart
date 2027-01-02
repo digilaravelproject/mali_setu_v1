@@ -36,6 +36,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   bool _isLocalPinned = false; // True when user pins "You" to top stage
   bool _isUnpinned = false; // True when user explicitly unpins to view full grid
   final List<int> _remoteUids = [];
+  final Map<int, String> _remoteUserNames = {};
   final Set<int> _mutedRemoteAudioUids = {};
   final Set<int> _activeRemoteVideoUids = {};
   bool _isMicOn = false;
@@ -166,6 +167,14 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 _isJoined = true;
                 _isJoiningAgora = false;
                 _streamStatusText = "Live";
+              });
+            }
+          },
+          onUserInfoUpdated: (int uid, UserInfo info) {
+            final account = info.userAccount?.trim() ?? '';
+            if (account.isNotEmpty && mounted) {
+              setState(() {
+                _remoteUserNames[uid] = account;
               });
             }
           },
@@ -952,10 +961,25 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
+  String _localDisplayName() {
+    final name = _currentUserName();
+    return name == "You" ? "You" : "$name (You)";
+  }
+
+  String _hostDisplayName() {
+    final name = widget.webinar.speaker.name.trim();
+    return name.isNotEmpty ? name : "Host";
+  }
+
+  String _remoteDisplayName(int uid) {
+    if (uid == _remoteUid) {
+      return "${_hostDisplayName()} (Host)";
+    }
+    final resolved = _remoteUserNames[uid]?.trim() ?? '';
+    return resolved.isNotEmpty ? resolved : "Member $uid";
+  }
+
   Widget _buildMainStageTile(String channelName) {
-    final speakerName = widget.webinar.speaker.name.isNotEmpty
-        ? widget.webinar.speaker.name
-        : "Speaker";
     final int? activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? _remoteUid);
     final bool isCustomPinned = _isLocalPinned || (_pinnedRemoteUid != null && _pinnedRemoteUid != _remoteUid);
 
@@ -964,10 +988,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         : (activeTopUid == null || _mutedRemoteAudioUids.contains(activeTopUid));
 
     final String topLabel = _isLocalPinned
-        ? "${_currentUserName()} (You)"
-        : (activeTopUid == null || activeTopUid == _remoteUid)
-            ? "$speakerName (Speaker)"
-            : "Member $activeTopUid";
+        ? _localDisplayName()
+        : (activeTopUid == null)
+            ? "${_hostDisplayName()} (Host)"
+            : _remoteDisplayName(activeTopUid);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -1244,31 +1268,39 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             // Name & Mic Pill at bottom-left
             Positioned(
               left: 8,
+              right: 8,
               bottom: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                      size: 13,
-                      color: _isMicOn ? const Color(0xFF34A853) : Colors.white70,
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      "You",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                        size: 13,
+                        color: _isMicOn ? const Color(0xFF34A853) : Colors.white70,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          _localDisplayName(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1287,11 +1319,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   Widget _buildRemoteParticipantTile(String channelName, int uid, {bool showPinIcon = false}) {
     final isMuted = _mutedRemoteAudioUids.contains(uid);
-    final isHost = uid == _remoteUid;
-    final speakerName = widget.webinar.speaker.name.isNotEmpty
-        ? widget.webinar.speaker.name
-        : "Speaker";
-    final tileLabel = isHost ? "$speakerName (Host)" : "Member $uid";
+    final tileLabel = _remoteDisplayName(uid);
+    final avatarName = uid == _remoteUid ? _hostDisplayName() : tileLabel;
+    final avatarPhoto = uid == _remoteUid ? widget.webinar.speaker.photo : "";
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
@@ -1308,34 +1338,42 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               )
             else
-              _buildAvatarPlaceholder("Member $uid", "", const Color(0xFF8E24AA), size: 48),
+              _buildAvatarPlaceholder(avatarName, avatarPhoto, const Color(0xFF8E24AA), size: 48),
             Positioned(
               left: 8,
+              right: 8,
               bottom: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                      size: 13,
-                      color: isMuted ? Colors.white70 : const Color(0xFF34A853),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      tileLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                        size: 13,
+                        color: isMuted ? Colors.white70 : const Color(0xFF34A853),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          tileLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1916,7 +1954,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         ),
                       // Local user ("You") option
                       _buildPinOptionTile(
-                        title: "${_currentUserName()} (You)",
+                        title: _localDisplayName(),
                         isSelected: _hasPinnedStage && _isLocalPinned,
                         onTap: () {
                           Navigator.pop(sheetCtx);
@@ -1930,7 +1968,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                       // Other remote participants
                       for (final uid in _remoteUids.where((id) => id != _remoteUid))
                         _buildPinOptionTile(
-                          title: "Member $uid",
+                          title: _remoteDisplayName(uid),
                           isSelected: _hasPinnedStage && !_isLocalPinned && activeTopUid == uid,
                           onTap: () {
                             Navigator.pop(sheetCtx);
