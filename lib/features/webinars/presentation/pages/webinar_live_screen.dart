@@ -151,20 +151,124 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     }
   }
 
-  Future<void> _toggleSpeakerPhone() async {
+  Future<void> _openAudioRouteSheet() async {
     final engine = _pip.engine;
     if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
       return;
     }
     HapticFeedback.lightImpact();
-    final next = !_pip.isSpeakerPhoneOn.value;
-    try {
-      await engine.setEnableSpeakerphone(next);
-      _pip.isSpeakerPhoneOn.value = next;
-    } catch (e) {
-      debugPrint("[Speakerphone Error] $e");
-    }
+    await _pip.refreshAudioDevices();
+
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+        decoration: const BoxDecoration(
+          color: Color(0xFF1F2023),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: Obx(() {
+          final currentRoute = _pip.audioRoute.value;
+          final hasBt = _pip.hasBluetoothAudio.value;
+          final btName = _pip.bluetoothDeviceName.value.trim();
+          final hasWired = _pip.hasWiredHeadset.value;
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                "Audio output",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (hasBt)
+                _buildAudioRouteTile(
+                  icon: Icons.bluetooth_audio_rounded,
+                  label: btName.isNotEmpty ? btName : "Bluetooth",
+                  isSelected: currentRoute == 'bluetooth',
+                  onTap: () async {
+                    await _pip.selectAudioRoute('bluetooth');
+                    Get.back();
+                  },
+                ),
+              _buildAudioRouteTile(
+                icon: Icons.volume_up_rounded,
+                label: "Speaker",
+                isSelected: currentRoute == 'speaker',
+                onTap: () async {
+                  await _pip.selectAudioRoute('speaker');
+                  Get.back();
+                },
+              ),
+              _buildAudioRouteTile(
+                icon: hasWired
+                    ? Icons.headphones_rounded
+                    : Icons.phone_in_talk_rounded,
+                label: hasWired ? "Earphones" : "Phone",
+                isSelected: currentRoute == 'earpiece',
+                onTap: () async {
+                  await _pip.selectAudioRoute('earpiece');
+                  Get.back();
+                },
+              ),
+              _buildAudioRouteTile(
+                icon: Icons.volume_off_rounded,
+                label: "Audio off",
+                isSelected: currentRoute == 'off',
+                onTap: () async {
+                  await _pip.selectAudioRoute('off');
+                  Get.back();
+                },
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildAudioRouteTile({
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+      leading: Icon(
+        icon,
+        color: isSelected ? const Color(0xFF8AB4F8) : Colors.white70,
+        size: 22,
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: isSelected ? const Color(0xFF8AB4F8) : Colors.white,
+          fontSize: 14.5,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+      trailing: isSelected
+          ? const Icon(Icons.check_rounded, color: Color(0xFF8AB4F8), size: 20)
+          : null,
+      onTap: onTap,
+    );
   }
 
   Future<void> _toggleScreenShare() async {
@@ -513,7 +617,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final speakerName = _hostDisplayName();
     final userName = _currentUserName();
     final isCamOn = _pip.isCameraOn.value;
-    final isSpeakerOn = _pip.isSpeakerPhoneOn.value;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -595,10 +698,24 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             const SizedBox(width: 6),
           ],
 
-          _buildTopIconButton(
-            icon: isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-            onTap: _toggleSpeakerPhone,
-          ),
+          Obx(() {
+            final route = _pip.audioRoute.value;
+            final hasWired = _pip.hasWiredHeadset.value;
+            IconData audioIcon = Icons.volume_up_rounded;
+            if (route == 'off') {
+              audioIcon = Icons.volume_off_rounded;
+            } else if (route == 'bluetooth') {
+              audioIcon = Icons.bluetooth_audio_rounded;
+            } else if (route == 'earpiece') {
+              audioIcon = hasWired
+                  ? Icons.headphones_rounded
+                  : Icons.phone_in_talk_rounded;
+            }
+            return _buildTopIconButton(
+              icon: audioIcon,
+              onTap: _openAudioRouteSheet,
+            );
+          }),
 
           const SizedBox(width: 6),
 
@@ -1215,11 +1332,11 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                       ),
                       _buildMoreOptionTile(
                         icon: isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                        label: isSpeakerOn ? "Speaker On" : "Speaker Off",
-                        isActive: isSpeakerOn,
+                        label: "Audio Output",
+                        isActive: _pip.audioRoute.value != 'off',
                         onTap: () {
                           Navigator.pop(sheetCtx);
-                          _toggleSpeakerPhone();
+                          _openAudioRouteSheet();
                         },
                       ),
                       _buildMoreOptionTile(

@@ -1,8 +1,11 @@
 package com.malisetu.app
 
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
@@ -11,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val pipChannelName = "com.malisetu.app/pip"
+    private val audioChannelName = "com.malisetu.app/audio"
     private var pipChannel: MethodChannel? = null
     private var isPipEnabled = false
 
@@ -33,6 +37,113 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAudioDevices" -> {
+                        result.success(getConnectedAudioDevices())
+                    }
+                    "setAudioRoute" -> {
+                        val route = call.argument<String>("route") ?: "speaker"
+                        result.success(applyAudioRoute(route))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun getConnectedAudioDevices(): Map<String, Any> {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        var hasBluetooth = false
+        var bluetoothName = ""
+        var hasWiredHeadset = false
+
+        val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        for (device in devices) {
+            when (device.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER -> {
+                    hasBluetooth = true
+                    if (bluetoothName.isEmpty()) {
+                        bluetoothName = device.productName?.toString()?.trim() ?: ""
+                    }
+                }
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET -> {
+                    hasWiredHeadset = true
+                }
+            }
+        }
+        return mapOf(
+            "hasBluetooth" to hasBluetooth,
+            "bluetoothName" to bluetoothName,
+            "hasWiredHeadset" to hasWiredHeadset,
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyAudioRoute(route: String): Boolean {
+        return try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val targetTypes = when (route) {
+                    "bluetooth" -> listOf(
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_BLE_HEADSET,
+                        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    )
+                    "earpiece" -> listOf(
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        AudioDeviceInfo.TYPE_USB_HEADSET,
+                        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                    )
+                    else -> listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                }
+                val match = audioManager.availableCommunicationDevices
+                    .firstOrNull { it.type in targetTypes }
+                if (match != null) {
+                    audioManager.setCommunicationDevice(match)
+                } else if (route == "speaker") {
+                    audioManager.clearCommunicationDevice()
+                    audioManager.isSpeakerphoneOn = true
+                } else {
+                    audioManager.clearCommunicationDevice()
+                    audioManager.isSpeakerphoneOn = false
+                }
+            } else {
+                when (route) {
+                    "bluetooth" -> {
+                        audioManager.isSpeakerphoneOn = false
+                        audioManager.startBluetoothSco()
+                        audioManager.isBluetoothScoOn = true
+                    }
+                    "earpiece" -> {
+                        if (audioManager.isBluetoothScoOn) {
+                            audioManager.stopBluetoothSco()
+                            audioManager.isBluetoothScoOn = false
+                        }
+                        audioManager.isSpeakerphoneOn = false
+                    }
+                    else -> {
+                        if (audioManager.isBluetoothScoOn) {
+                            audioManager.stopBluetoothSco()
+                            audioManager.isBluetoothScoOn = false
+                        }
+                        audioManager.isSpeakerphoneOn = true
+                    }
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

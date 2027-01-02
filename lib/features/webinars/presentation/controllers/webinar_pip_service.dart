@@ -47,10 +47,15 @@ class WebinarPipService extends GetxService {
   final RxBool isFrontCamera = true.obs;
   final RxBool isScreenSharing = false.obs;
   final RxBool isSpeakerPhoneOn = true.obs;
+  final RxString audioRoute = 'speaker'.obs; // speaker | earpiece | bluetooth | off
+  final RxBool hasBluetoothAudio = false.obs;
+  final RxString bluetoothDeviceName = ''.obs;
+  final RxBool hasWiredHeadset = false.obs;
   final RxString streamStatusText = "Connecting to live session...".obs;
   final RxString channelName = "".obs;
 
   static const MethodChannel _systemPipChannel = MethodChannel('com.malisetu.app/pip');
+  static const MethodChannel _audioChannel = MethodChannel('com.malisetu.app/audio');
 
   final RxBool isInPipMode = false.obs;
   final RxBool isInSystemPipMode = false.obs;
@@ -87,6 +92,41 @@ class WebinarPipService extends GetxService {
     } catch (e) {
       debugPrint('[System PiP Enter Error] $e');
       return false;
+    }
+  }
+
+  Future<void> refreshAudioDevices() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final res = await _audioChannel.invokeMapMethod<String, dynamic>('getAudioDevices');
+      if (res != null) {
+        hasBluetoothAudio.value = res['hasBluetooth'] == true;
+        bluetoothDeviceName.value = (res['bluetoothName'] ?? '').toString();
+        hasWiredHeadset.value = res['hasWiredHeadset'] == true;
+      }
+    } catch (e) {
+      debugPrint('[Audio Devices Error] $e');
+    }
+  }
+
+  Future<void> selectAudioRoute(String route) async {
+    try {
+      if (route == 'off') {
+        await engine?.muteAllRemoteAudioStreams(true);
+        isSpeakerPhoneOn.value = false;
+        audioRoute.value = 'off';
+        return;
+      }
+
+      await engine?.muteAllRemoteAudioStreams(false);
+      if (Platform.isAndroid) {
+        await _audioChannel.invokeMethod('setAudioRoute', {'route': route});
+      }
+      await engine?.setEnableSpeakerphone(route == 'speaker');
+      isSpeakerPhoneOn.value = route == 'speaker';
+      audioRoute.value = route;
+    } catch (e) {
+      debugPrint('[Select Audio Route Error] $e');
     }
   }
 
@@ -127,6 +167,9 @@ class WebinarPipService extends GetxService {
     isMicOn.value = false;
     isCameraOn.value = false;
     isScreenSharing.value = false;
+    audioRoute.value = 'speaker';
+    isSpeakerPhoneOn.value = true;
+    refreshAudioDevices();
     streamStatusText.value = "Fetching live stream access...";
 
     final controller = Get.find<WebinarsController>();
