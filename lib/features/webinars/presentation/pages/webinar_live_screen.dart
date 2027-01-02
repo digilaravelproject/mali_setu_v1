@@ -83,7 +83,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         );
         _pip.isMicOn.value = true;
         controller.isMicOn.value = true;
-        CustomSnackBar.showInfo(message: "Microphone turned on");
       } catch (e) {
         debugPrint("[Mic On Error] $e");
       }
@@ -94,8 +93,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         );
         await engine.muteLocalAudioStream(true);
         _pip.isMicOn.value = false;
+        _pip.isLocalSpeaking.value = false;
         controller.isMicOn.value = false;
-        CustomSnackBar.showInfo(message: "Microphone muted");
       } catch (e) {
         debugPrint("[Mic Off Error] $e");
       }
@@ -124,7 +123,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         );
         _pip.isCameraOn.value = true;
         controller.isCameraOn.value = true;
-        CustomSnackBar.showInfo(message: "Camera turned on");
       } catch (e) {
         debugPrint("[Camera On Error] $e");
       }
@@ -138,7 +136,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await engine.enableLocalVideo(false);
         _pip.isCameraOn.value = false;
         controller.isCameraOn.value = false;
-        CustomSnackBar.showInfo(message: "Camera turned off");
       } catch (e) {
         debugPrint("[Camera Off Error] $e");
       }
@@ -165,7 +162,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     try {
       await engine.setEnableSpeakerphone(next);
       _pip.isSpeakerPhoneOn.value = next;
-      CustomSnackBar.showInfo(message: next ? "Speakerphone ON" : "Speakerphone OFF");
     } catch (e) {
       debugPrint("[Speakerphone Error] $e");
     }
