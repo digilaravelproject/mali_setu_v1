@@ -1270,7 +1270,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       builder: (sheetCtx) {
         return Obx(() {
           final isSharing = _pip.isScreenSharing.value;
-          final isCamOn = _pip.isCameraOn.value;
           return Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             decoration: const BoxDecoration(
@@ -1306,19 +1305,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           _toggleScreenShare();
-                        },
-                      ),
-                      _buildMoreOptionTile(
-                        icon: Icons.cameraswitch_rounded,
-                        label: "Flip Camera",
-                        isActive: false,
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          if (isCamOn) {
-                            _switchCamera();
-                          } else {
-                            CustomSnackBar.showInfo(message: "Turn on camera first to flip");
-                          }
                         },
                       ),
                       _buildMoreOptionTile(
