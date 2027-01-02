@@ -6,6 +6,7 @@ class WebinarParticipant {
   final String details;
   final bool isRegistered;
   final bool isLive;
+  final String firstSeenAt;
 
   const WebinarParticipant({
     required this.id,
@@ -15,9 +16,11 @@ class WebinarParticipant {
     this.details = '',
     this.isRegistered = false,
     this.isLive = false,
+    this.firstSeenAt = '',
   });
 
   bool get isHost => role.toLowerCase() == 'host';
+  bool get hasLeft => !isLive && firstSeenAt.isNotEmpty;
 
   factory WebinarParticipant.fromJson(Map<String, dynamic> json) {
     String cleanStr(dynamic val) {
@@ -48,6 +51,7 @@ class WebinarParticipant {
       details: cleanStr(json['details']),
       isRegistered: parseBool(json['is_registered']),
       isLive: parseBool(json['is_live']),
+      firstSeenAt: cleanStr(json['first_seen_at']),
     );
   }
 }

@@ -2079,7 +2079,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   const Spacer(),
                   if (roster != null)
                     Text(
-                      "${roster.joinedCount} live",
+                      "${roster.joinedCount} joined",
                       style: const TextStyle(
                         color: Color(0xFF34A853),
                         fontSize: 12,
@@ -2108,7 +2108,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         name: m.name.isNotEmpty ? m.name : "Member ${m.id}",
                         photo: m.photo,
                         isLive: m.isLive,
-                        badgeText: m.isLive ? "Live" : "Registered",
+                        isLeft: m.hasLeft,
+                        badgeText: m.isLive
+                            ? "Joined"
+                            : (m.hasLeft ? "Left" : "Registered"),
                         avatarColor: const Color(0xFF1A73E8),
                       ),
                       const SizedBox(height: 10),
@@ -2128,6 +2131,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     required String name,
     required String photo,
     required bool isLive,
+    bool isLeft = false,
     required String badgeText,
     required Color avatarColor,
   }) {
@@ -2153,13 +2157,17 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           decoration: BoxDecoration(
             color: isLive
                 ? const Color(0xFF34A853).withValues(alpha: 0.18)
-                : Colors.white10,
+                : (isLeft
+                    ? const Color(0xFFEA4335).withValues(alpha: 0.18)
+                    : Colors.white10),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
             badgeText,
             style: TextStyle(
-              color: isLive ? const Color(0xFF81C995) : Colors.white54,
+              color: isLive
+                  ? const Color(0xFF81C995)
+                  : (isLeft ? const Color(0xFFF28B82) : Colors.white54),
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
