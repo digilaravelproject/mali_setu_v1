@@ -37,6 +37,7 @@ class WebinarPipService extends GetxService {
       Rx<WebinarParticipantsData?>(null);
   final Map<int, WebinarParticipant> _participantsById = {};
   final Map<int, String> _rawAccountByUid = {};
+  final Set<int> _matchedMemberUids = {};
   int? _hostUserId;
 
   final RxBool isMicOn = false.obs;
@@ -117,6 +118,7 @@ class WebinarPipService extends GetxService {
     participantsData.value = null;
     _participantsById.clear();
     _rawAccountByUid.clear();
+    _matchedMemberUids.clear();
     _hostUserId = webinar.createdBy;
     isMicOn.value = false;
     isCameraOn.value = false;
@@ -192,6 +194,7 @@ class WebinarPipService extends GetxService {
               remoteUids.add(remoteUid);
             }
             _resolveParticipantForUid(remoteUid);
+            _fetchAgoraUserInfo(remoteUid);
             if (!remoteUserNames.containsKey(remoteUid)) {
               fetchParticipants(webinar.id);
             }
@@ -215,6 +218,7 @@ class WebinarPipService extends GetxService {
             remoteUserNames.remove(remoteUid);
             remoteUserPhotos.remove(remoteUid);
             _rawAccountByUid.remove(remoteUid);
+            _matchedMemberUids.remove(remoteUid);
             mutedRemoteAudioUids.remove(remoteUid);
             activeRemoteVideoUids.remove(remoteUid);
             if (hostRemoteUid.value == remoteUid) {
@@ -380,6 +384,22 @@ class WebinarPipService extends GetxService {
     for (final uid in remoteUids) {
       _resolveParticipantForUid(uid);
     }
+    _reconcileHostFallback();
+  }
+
+  Future<void> _fetchAgoraUserInfo(int uid) async {
+    if (engine == null) return;
+    try {
+      final info = await engine!.getUserInfoByUid(uid);
+      final account = info.userAccount?.trim() ?? '';
+      if (account.isNotEmpty) {
+        _rawAccountByUid[uid] = account;
+        _resolveParticipantForUid(uid);
+        _reconcileHostFallback();
+      }
+    } catch (_) {
+      // Ignore if remote user hasn't registered a userAccount (numeric UID join)
+    }
   }
 
   void _resolveParticipantForUid(int uid) {
@@ -397,6 +417,7 @@ class WebinarPipService extends GetxService {
     parsedUserId ??= uid;
 
     if (isHostAccount || (_hostUserId != null && parsedUserId == _hostUserId)) {
+      _matchedMemberUids.remove(uid);
       hostRemoteUid.value = uid;
       final host = participantsData.value?.host;
       final hostName = host != null && host.name.isNotEmpty
@@ -415,11 +436,33 @@ class WebinarPipService extends GetxService {
 
     final participant = _participantsById[parsedUserId];
     if (participant != null) {
+      _matchedMemberUids.add(uid);
       if (participant.name.isNotEmpty) {
         remoteUserNames[uid] = participant.name;
       }
       if (participant.photo.isNotEmpty) {
         remoteUserPhotos[uid] = participant.photo;
+      }
+    }
+  }
+
+  /// Fallback when Host joins from Web SDK with a numeric UID (no userAccount)
+  /// while participants API confirms `host.is_live == true`.
+  void _reconcileHostFallback() {
+    if (hostRemoteUid.value != null) return;
+    final host = participantsData.value?.host;
+    if (host == null || !host.isLive) return;
+
+    final unmatched =
+        remoteUids.where((u) => !_matchedMemberUids.contains(u)).toList();
+    if (unmatched.length == 1) {
+      final uid = unmatched.first;
+      hostRemoteUid.value = uid;
+      if (host.name.isNotEmpty) {
+        remoteUserNames[uid] = host.name;
+      }
+      if (host.photo.isNotEmpty) {
+        remoteUserPhotos[uid] = host.photo;
       }
     }
   }
@@ -454,6 +497,7 @@ class WebinarPipService extends GetxService {
     participantsData.value = null;
     _participantsById.clear();
     _rawAccountByUid.clear();
+    _matchedMemberUids.clear();
     _hostUserId = null;
   }
 }
