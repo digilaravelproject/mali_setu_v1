@@ -34,6 +34,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   bool _isUnpinned = false; // True when user explicitly unpins to view full grid
   bool _isMainExpanded = false;
   int _currentParticipantPage = 0;
+  final RxInt _seenChatCount = 0.obs;
+  bool _isChatSheetOpen = false;
 
   @override
   void initState() {
@@ -1295,7 +1297,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               onTap: _toggleMic,
             ),
             Obx(() {
-              final count = controller.chatMessages.length;
+              final total = controller.chatMessages.length;
+              final count = (total - _seenChatCount.value).clamp(0, 999);
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -1404,7 +1407,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   void _openChatBottomSheet() {
-    controller.fetchWebinarComments(widget.webinar.id, isRefresh: true);
+    _isChatSheetOpen = true;
+    _seenChatCount.value = controller.chatMessages.length;
+    controller.fetchWebinarComments(widget.webinar.id, isRefresh: true).then((_) {
+      if (_isChatSheetOpen) {
+        _seenChatCount.value = controller.chatMessages.length;
+      }
+    });
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1608,7 +1617,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      _isChatSheetOpen = false;
+      _seenChatCount.value = controller.chatMessages.length;
+    });
   }
 
   void _openPinParticipantSheet() {
