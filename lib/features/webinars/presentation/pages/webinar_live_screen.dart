@@ -681,10 +681,18 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   String _hostDisplayName() {
+    final rosterHost = _pip.participantsData.value?.host?.name.trim() ?? '';
+    if (rosterHost.isNotEmpty) return rosterHost;
     final host = widget.webinar.hostName.trim();
     if (host.isNotEmpty) return host;
     final name = widget.webinar.speaker.name.trim();
     return name.isNotEmpty ? name : "Host";
+  }
+
+  String _hostPhotoUrl() {
+    final rosterPhoto = _pip.participantsData.value?.host?.photo.trim() ?? '';
+    if (rosterPhoto.isNotEmpty) return rosterPhoto;
+    return widget.webinar.speaker.photo;
   }
 
   String _hostPillLabel() {
@@ -1040,7 +1048,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final isMuted = _pip.mutedRemoteAudioUids.contains(uid);
     final tileLabel = _remoteDisplayName(uid, hostUid);
     final avatarName = uid == hostUid ? _hostDisplayName() : tileLabel;
-    final avatarPhoto = uid == hostUid ? widget.webinar.speaker.photo : "";
+    final avatarPhoto = uid == hostUid
+        ? _hostPhotoUrl()
+        : (_pip.remoteUserPhotos[uid] ?? "");
     final engine = _pip.engine;
 
     return ClipRRect(
@@ -1770,7 +1780,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       final displayName = activeTopUid == hostUid
           ? _hostDisplayName()
           : _remoteDisplayName(activeTopUid, hostUid);
-      final displayPhoto = activeTopUid == hostUid ? widget.webinar.speaker.photo : "";
+      final displayPhoto = activeTopUid == hostUid
+          ? _hostPhotoUrl()
+          : (_pip.remoteUserPhotos[activeTopUid] ?? "");
       return _buildAvatarPlaceholder(
         displayName,
         displayPhoto,

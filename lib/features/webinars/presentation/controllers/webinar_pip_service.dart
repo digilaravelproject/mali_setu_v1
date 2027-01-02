@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../data/models/agora_token_model.dart';
 import '../../data/models/webinar_model.dart';
+import '../../data/models/webinar_participants_model.dart';
 import '../pages/webinar_live_screen.dart';
 import 'webinars_controller.dart';
 
@@ -31,6 +32,12 @@ class WebinarPipService extends GetxService {
   final RxSet<int> mutedRemoteAudioUids = <int>{}.obs;
   final RxSet<int> activeRemoteVideoUids = <int>{}.obs;
   final RxMap<int, String> remoteUserNames = <int, String>{}.obs;
+  final RxMap<int, String> remoteUserPhotos = <int, String>{}.obs;
+  final Rx<WebinarParticipantsData?> participantsData =
+      Rx<WebinarParticipantsData?>(null);
+  final Map<int, WebinarParticipant> _participantsById = {};
+  final Map<int, String> _rawAccountByUid = {};
+  int? _hostUserId;
 
   final RxBool isMicOn = false.obs;
   final RxBool isCameraOn = false.obs;
@@ -106,6 +113,11 @@ class WebinarPipService extends GetxService {
     mutedRemoteAudioUids.clear();
     activeRemoteVideoUids.clear();
     remoteUserNames.clear();
+    remoteUserPhotos.clear();
+    participantsData.value = null;
+    _participantsById.clear();
+    _rawAccountByUid.clear();
+    _hostUserId = webinar.createdBy;
     isMicOn.value = false;
     isCameraOn.value = false;
     isScreenSharing.value = false;
@@ -114,6 +126,9 @@ class WebinarPipService extends GetxService {
     final controller = Get.find<WebinarsController>();
     controller.isMicOn.value = false;
     controller.isCameraOn.value = false;
+
+    // Fetch participants roster in parallel so host/member names & photos are ready
+    fetchParticipants(webinar.id);
 
     try {
       final fetchedToken = await controller.getWebinarJoinToken(webinar.id);
@@ -176,9 +191,9 @@ class WebinarPipService extends GetxService {
             if (!remoteUids.contains(remoteUid)) {
               remoteUids.add(remoteUid);
             }
-            final account = remoteUserNames[remoteUid]?.toLowerCase() ?? '';
-            if (account.startsWith('host-')) {
-              hostRemoteUid.value = remoteUid;
+            _resolveParticipantForUid(remoteUid);
+            if (!remoteUserNames.containsKey(remoteUid)) {
+              fetchParticipants(webinar.id);
             }
             isJoined.value = true;
             isJoining.value = false;
@@ -187,9 +202,10 @@ class WebinarPipService extends GetxService {
           onUserInfoUpdated: (int uid, UserInfo info) {
             final account = info.userAccount?.trim() ?? '';
             if (account.isNotEmpty) {
-              remoteUserNames[uid] = account;
-              if (account.toLowerCase().startsWith('host-')) {
-                hostRemoteUid.value = uid;
+              _rawAccountByUid[uid] = account;
+              _resolveParticipantForUid(uid);
+              if (!remoteUserNames.containsKey(uid)) {
+                fetchParticipants(webinar.id);
               }
             }
           },
@@ -197,6 +213,8 @@ class WebinarPipService extends GetxService {
               UserOfflineReasonType reason) {
             remoteUids.remove(remoteUid);
             remoteUserNames.remove(remoteUid);
+            remoteUserPhotos.remove(remoteUid);
+            _rawAccountByUid.remove(remoteUid);
             mutedRemoteAudioUids.remove(remoteUid);
             activeRemoteVideoUids.remove(remoteUid);
             if (hostRemoteUid.value == remoteUid) {
@@ -342,6 +360,70 @@ class WebinarPipService extends GetxService {
     }
   }
 
+  Future<void> fetchParticipants(int webinarId) async {
+    if (!Get.isRegistered<WebinarsController>()) return;
+    final data = await Get.find<WebinarsController>().getWebinarParticipants(webinarId);
+    if (data == null) return;
+    if (activeWebinar.value?.id != webinarId) return;
+
+    participantsData.value = data;
+    _participantsById.clear();
+
+    if (data.host != null) {
+      _hostUserId = data.host!.id;
+      _participantsById[data.host!.id] = data.host!;
+    }
+    for (final m in data.members) {
+      _participantsById[m.id] = m;
+    }
+
+    for (final uid in remoteUids) {
+      _resolveParticipantForUid(uid);
+    }
+  }
+
+  void _resolveParticipantForUid(int uid) {
+    final account = (_rawAccountByUid[uid] ?? '').trim();
+    final lower = account.toLowerCase();
+    bool isHostAccount = lower.startsWith('host-');
+
+    int? parsedUserId;
+    if (account.isNotEmpty) {
+      final match = RegExp(r'(\d+)$').firstMatch(account);
+      if (match != null) {
+        parsedUserId = int.tryParse(match.group(1)!);
+      }
+    }
+    parsedUserId ??= uid;
+
+    if (isHostAccount || (_hostUserId != null && parsedUserId == _hostUserId)) {
+      hostRemoteUid.value = uid;
+      final host = participantsData.value?.host;
+      final hostName = host != null && host.name.isNotEmpty
+          ? host.name
+          : (activeWebinar.value?.hostName.isNotEmpty == true
+              ? activeWebinar.value!.hostName
+              : (activeWebinar.value?.speaker.name ?? ''));
+      if (hostName.isNotEmpty) {
+        remoteUserNames[uid] = hostName;
+      }
+      if (host != null && host.photo.isNotEmpty) {
+        remoteUserPhotos[uid] = host.photo;
+      }
+      return;
+    }
+
+    final participant = _participantsById[parsedUserId];
+    if (participant != null) {
+      if (participant.name.isNotEmpty) {
+        remoteUserNames[uid] = participant.name;
+      }
+      if (participant.photo.isNotEmpty) {
+        remoteUserPhotos[uid] = participant.photo;
+      }
+    }
+  }
+
   /// Leaves the Agora channel, releases resources, and removes PiP if active.
   Future<void> endSession({bool silent = false}) async {
     await _syncSystemPipState(false);
@@ -368,6 +450,11 @@ class WebinarPipService extends GetxService {
     activeRemoteVideoUids.clear();
     mutedRemoteAudioUids.clear();
     remoteUserNames.clear();
+    remoteUserPhotos.clear();
+    participantsData.value = null;
+    _participantsById.clear();
+    _rawAccountByUid.clear();
+    _hostUserId = null;
   }
 }
 
