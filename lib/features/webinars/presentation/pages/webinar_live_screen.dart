@@ -690,13 +690,23 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
           const SizedBox(width: 8),
 
-          if (isCamOn) ...[
-            _buildTopIconButton(
-              icon: Icons.cameraswitch_outlined,
-              onTap: _switchCamera,
+          GestureDetector(
+            onTap: isCamOn ? _switchCamera : null,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF202124).withValues(alpha: isCamOn ? 1.0 : 0.55),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.cameraswitch_outlined,
+                size: 18,
+                color: isCamOn ? Colors.white : Colors.white24,
+              ),
             ),
-            const SizedBox(width: 6),
-          ],
+          ),
+
+          const SizedBox(width: 6),
 
           Obx(() {
             final liveCount = 1 + _pip.remoteUids.length;
@@ -753,21 +763,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             : Center(
                 child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
               ),
-      ),
-    );
-  }
-
-  Widget _buildTopIconButton({required IconData icon, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: const BoxDecoration(
-          color: Color(0xFF202124),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }
