@@ -163,7 +163,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 if (!_remoteUids.contains(remoteUid)) {
                   _remoteUids.add(remoteUid);
                 }
-                _remoteUid ??= remoteUid;
+                final account = _remoteUserNames[remoteUid]?.toLowerCase() ?? '';
+                if (account.startsWith('host-')) {
+                  _remoteUid = remoteUid;
+                }
                 _isJoined = true;
                 _isJoiningAgora = false;
                 _streamStatusText = "Live";
@@ -172,9 +175,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           },
           onUserInfoUpdated: (int uid, UserInfo info) {
             final account = info.userAccount?.trim() ?? '';
+            debugPrint("[Agora] UserInfo updated: uid=$uid, userAccount=$account");
             if (account.isNotEmpty && mounted) {
               setState(() {
                 _remoteUserNames[uid] = account;
+                if (account.toLowerCase().startsWith('host-')) {
+                  _remoteUid = uid;
+                }
               });
             }
           },
@@ -183,16 +190,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             if (mounted) {
               setState(() {
                 _remoteUids.remove(remoteUid);
+                _remoteUserNames.remove(remoteUid);
                 _mutedRemoteAudioUids.remove(remoteUid);
                 _activeRemoteVideoUids.remove(remoteUid);
                 if (_pinnedRemoteUid == remoteUid) {
                   _pinnedRemoteUid = null;
                 }
                 if (_remoteUid == remoteUid) {
-                  _remoteUid = _remoteUids.isNotEmpty ? _remoteUids.first : null;
-                  if (_remoteUid == null) {
-                    _streamStatusText = "Speaker paused or ended the stream.";
-                  }
+                  _remoteUid = null;
+                  _streamStatusText = "Speaker paused or ended the stream.";
                 }
               });
             }
