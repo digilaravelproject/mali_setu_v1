@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../../../core/widgets/whatsapp_support_fab.dart';
 import '../../../../widgets/custom_snack_bar.dart';
 import '../../data/models/webinar_model.dart';
 import '../controllers/webinar_pip_service.dart';
@@ -40,6 +41,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   @override
   void initState() {
     super.initState();
+    WhatsAppSupportFab.setSuppressed(true);
     final isRestoring = _pip.isSessionActiveFor(widget.webinar.id);
     if (!isRestoring) {
       controller.chatMessages.clear();
@@ -356,6 +358,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   @override
   void dispose() {
+    WhatsAppSupportFab.setSuppressed(false);
     _commentsScrollController.dispose();
     _participantPageController.dispose();
     super.dispose();

@@ -47,6 +47,13 @@ class _WhatsAppFabOverlayManager {
   static Offset? _userPosition;
   static bool _isDragging = false;
   static double _dragDistance = 0.0;
+  static bool _suppressed = false;
+
+  static void setSuppressed(bool value) {
+    if (_suppressed == value) return;
+    _suppressed = value;
+    scheduleRebuild();
+  }
 
   static void register(State<WhatsAppSupportFab> state) {
     _activeFabStates.remove(state);
@@ -146,9 +153,11 @@ class _WhatsAppFabOverlayManager {
     _activeFabStates.removeWhere((s) => !s.mounted);
     if (_activeFabStates.isEmpty) return const SizedBox.shrink();
 
-    // Hide FAB on pre-login / auth screens (splash, language selection, login, register, reset password, etc.)
+    // Hide FAB when suppressed (e.g. live webinar screen) or on pre-login / auth screens
     final currentRouteName = Get.currentRoute;
-    if (_isPreLoginOrAuthRoute(currentRouteName)) {
+    if (_suppressed ||
+        _isPreLoginOrAuthRoute(currentRouteName) ||
+        currentRouteName.toLowerCase().contains('webinarlive')) {
       return const SizedBox.shrink();
     }
 
@@ -387,6 +396,10 @@ class WhatsAppSupportFab extends StatefulWidget {
 
   static void refresh() {
     _WhatsAppFabOverlayManager.scheduleRebuild();
+  }
+
+  static void setSuppressed(bool value) {
+    _WhatsAppFabOverlayManager.setSuppressed(value);
   }
 
   static Future<void> launchWhatsApp({
