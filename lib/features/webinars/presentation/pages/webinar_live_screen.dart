@@ -699,27 +699,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ],
 
           Obx(() {
-            final route = _pip.audioRoute.value;
-            final hasWired = _pip.hasWiredHeadset.value;
-            IconData audioIcon = Icons.volume_up_rounded;
-            if (route == 'off') {
-              audioIcon = Icons.volume_off_rounded;
-            } else if (route == 'bluetooth') {
-              audioIcon = Icons.bluetooth_audio_rounded;
-            } else if (route == 'earpiece') {
-              audioIcon = hasWired
-                  ? Icons.headphones_rounded
-                  : Icons.phone_in_talk_rounded;
-            }
-            return _buildTopIconButton(
-              icon: audioIcon,
-              onTap: _openAudioRouteSheet,
-            );
-          }),
-
-          const SizedBox(width: 6),
-
-          Obx(() {
             final liveCount = 1 + _pip.remoteUids.length;
             return GestureDetector(
               onTap: _openParticipantsRosterSheet,
@@ -1455,14 +1434,38 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               onTap: _toggleMic,
             ),
             Obx(() {
+              final route = _pip.audioRoute.value;
+              final hasWired = _pip.hasWiredHeadset.value;
+              IconData audioIcon = Icons.volume_up_rounded;
+              if (route == 'off') {
+                audioIcon = Icons.volume_off_rounded;
+              } else if (route == 'bluetooth') {
+                audioIcon = Icons.bluetooth_audio_rounded;
+              } else if (route == 'earpiece') {
+                audioIcon = hasWired
+                    ? Icons.headphones_rounded
+                    : Icons.phone_in_talk_rounded;
+              }
+              return _buildMeetCircleButton(
+                icon: audioIcon,
+                isActive: route == 'off',
+                activeColor: const Color(0xFFF2B8B5),
+                activeIconColor: const Color(0xFF601410),
+                onTap: _openAudioRouteSheet,
+              );
+            }),
+            Obx(() {
               final total = controller.chatMessages.length;
               final count = (total - _seenChatCount.value).clamp(0, 999);
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
                   _buildMeetCircleButton(
-                    icon: CupertinoIcons.chat_bubble_text_fill,
-                    onTap: _openChatBottomSheet,
+                    icon: Icons.more_vert_rounded,
+                    isActive: isSharing,
+                    activeColor: const Color(0xFF8AB4F8),
+                    activeIconColor: const Color(0xFF0F172A),
+                    onTap: _openMoreOptionsSheet,
                   ),
                   if (count > 0)
                     Positioned(
@@ -1487,13 +1490,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ],
               );
             }),
-            _buildMeetCircleButton(
-              icon: Icons.more_vert_rounded,
-              isActive: isSharing,
-              activeColor: const Color(0xFF8AB4F8),
-              activeIconColor: const Color(0xFF0F172A),
-              onTap: _openMoreOptionsSheet,
-            ),
             GestureDetector(
               onTap: _endCallAndExit,
               child: Container(
