@@ -307,6 +307,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ? remoteUids
                 : remoteUids.where((id) => id != activeTopUid).toList();
 
+            if (_pip.isInSystemPipMode.value) {
+              return _buildMainStageTile(ch, hostUid, activeTopUid);
+            }
+
             return Column(
               children: [
                 _buildGoogleMeetTopBar(),

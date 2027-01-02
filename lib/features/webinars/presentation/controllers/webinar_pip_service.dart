@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../data/models/agora_token_model.dart';
 import '../../data/models/webinar_model.dart';
@@ -37,9 +40,45 @@ class WebinarPipService extends GetxService {
   final RxString streamStatusText = "Connecting to live session...".obs;
   final RxString channelName = "".obs;
 
+  static const MethodChannel _systemPipChannel = MethodChannel('com.malisetu.app/pip');
+
   final RxBool isInPipMode = false.obs;
+  final RxBool isInSystemPipMode = false.obs;
   final Rx<Offset> pipOffset = const Offset(16, 90).obs;
   OverlayEntry? _pipOverlayEntry;
+
+  @override
+  void onInit() {
+    super.onInit();
+    if (Platform.isAndroid) {
+      _systemPipChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onPipChanged') {
+          final inPip = call.arguments == true;
+          isInSystemPipMode.value = inPip;
+        }
+      });
+    }
+  }
+
+  Future<void> _syncSystemPipState(bool enabled) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _systemPipChannel.invokeMethod('setPipEnabled', {'enabled': enabled});
+    } catch (e) {
+      debugPrint('[System PiP Sync Error] $e');
+    }
+  }
+
+  Future<bool> enterSystemPipMode() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _systemPipChannel.invokeMethod<bool>('enterPip');
+      return res ?? false;
+    } catch (e) {
+      debugPrint('[System PiP Enter Error] $e');
+      return false;
+    }
+  }
 
   bool isSessionActiveFor(int webinarId) {
     return activeWebinar.value?.id == webinarId && engine != null;
@@ -225,6 +264,7 @@ class WebinarPipService extends GetxService {
 
       await engine!.muteLocalAudioStream(true);
       await engine!.muteLocalVideoStream(true);
+      await _syncSystemPipState(true);
 
       const channelMediaOptions = ChannelMediaOptions(
         channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
@@ -304,6 +344,8 @@ class WebinarPipService extends GetxService {
 
   /// Leaves the Agora channel, releases resources, and removes PiP if active.
   Future<void> endSession({bool silent = false}) async {
+    await _syncSystemPipState(false);
+    isInSystemPipMode.value = false;
     exitPipMode();
     try {
       if (isScreenSharing.value && engine != null) {
@@ -351,6 +393,52 @@ class _FloatingWebinarPip extends StatelessWidget {
       final hasHostVideo =
           hostUid != null && service.activeRemoteVideoUids.contains(hostUid);
       final hasLocalVideo = service.isCameraOn.value && service.engine != null;
+
+      if (service.isInSystemPipMode.value) {
+        return Positioned.fill(
+          child: Material(
+            color: const Color(0xFF131314),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (hasHostVideo && service.engine != null)
+                  AgoraVideoView(
+                    controller: VideoViewController.remote(
+                      rtcEngine: service.engine!,
+                      canvas: VideoCanvas(uid: hostUid),
+                      connection: RtcConnection(channelId: service.channelName.value),
+                    ),
+                  )
+                else if (hasLocalVideo)
+                  AgoraVideoView(
+                    controller: VideoViewController(
+                      rtcEngine: service.engine!,
+                      canvas: const VideoCanvas(uid: 0),
+                    ),
+                  )
+                else
+                  Center(
+                    child: CircleAvatar(
+                      radius: 28,
+                      backgroundColor: const Color(0xFF8E24AA),
+                      child: Text(
+                        (webinar.speaker.name.isNotEmpty
+                                ? webinar.speaker.name[0]
+                                : "H")
+                            .toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
 
       return Positioned(
         left: offset.dx.clamp(8.0, size.width - pipWidth - 8.0),
