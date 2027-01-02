@@ -1306,6 +1306,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         icon: CupertinoIcons.chat_bubble_2_fill,
                         label: "In-Call Chat",
                         isActive: false,
+                        badgeCount:
+                            (controller.chatMessages.length - _seenChatCount.value)
+                                .clamp(0, 999),
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           _openChatBottomSheet();
@@ -1346,6 +1349,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     required IconData icon,
     required String label,
     required bool isActive,
+    int badgeCount = 0,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -1359,7 +1363,32 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: isActive ? const Color(0xFF8AB4F8) : Colors.white, size: 24),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, color: isActive ? const Color(0xFF8AB4F8) : Colors.white, size: 24),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -6,
+                    right: -10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8AB4F8),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? "99+" : "$badgeCount",
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             Text(
               label,
@@ -1425,42 +1454,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 onTap: _openAudioRouteSheet,
               );
             }),
-            Obx(() {
-              final total = controller.chatMessages.length;
-              final count = (total - _seenChatCount.value).clamp(0, 999);
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  _buildMeetCircleButton(
-                    icon: Icons.more_vert_rounded,
-                    isActive: isSharing,
-                    activeColor: const Color(0xFF8AB4F8),
-                    activeIconColor: const Color(0xFF0F172A),
-                    onTap: _openMoreOptionsSheet,
-                  ),
-                  if (count > 0)
-                    Positioned(
-                      top: -3,
-                      right: -3,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF8AB4F8),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          count > 99 ? "99+" : "$count",
-                          style: const TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            }),
+            _buildMeetCircleButton(
+              icon: Icons.more_vert_rounded,
+              isActive: isSharing,
+              activeColor: const Color(0xFF8AB4F8),
+              activeIconColor: const Color(0xFF0F172A),
+              onTap: _openMoreOptionsSheet,
+            ),
             GestureDetector(
               onTap: _endCallAndExit,
               child: Container(
