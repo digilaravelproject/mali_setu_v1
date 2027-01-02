@@ -37,6 +37,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   int _currentParticipantPage = 0;
   final RxInt _seenChatCount = 0.obs;
   bool _isChatSheetOpen = false;
+  Offset? _floatingSelfOffset;
 
   @override
   void initState() {
@@ -411,6 +412,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             final secondaryRemoteUids = _isLocalPinned
                 ? remoteUids
                 : remoteUids.where((id) => id != activeTopUid).toList();
+            final bool showFloatingSelfView =
+                (1 + remoteUids.length) > 4 && !_isLocalPinned;
 
             if (_pip.isInSystemPipMode.value) {
               return _buildMainStageTile(ch, hostUid, activeTopUid);
@@ -420,25 +423,45 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               children: [
                 _buildGoogleMeetTopBar(),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                    child: _hasPinnedStage
-                        ? Column(
-                            children: [
-                              Expanded(
-                                flex: _isMainExpanded ? 10 : 65,
-                                child: _buildMainStageTile(ch, hostUid, activeTopUid),
-                              ),
-                              if (!_isMainExpanded) ...[
-                                const SizedBox(height: 10),
-                                Expanded(
-                                  flex: 35,
-                                  child: _buildParticipantGrid(ch, hostUid, secondaryRemoteUids),
-                                ),
-                              ],
-                            ],
-                          )
-                        : _buildUnpinnedGrid(ch, hostUid, remoteUids),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return Stack(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                            child: _hasPinnedStage
+                                ? Column(
+                                    children: [
+                                      Expanded(
+                                        flex: _isMainExpanded ? 10 : 65,
+                                        child: _buildMainStageTile(ch, hostUid, activeTopUid),
+                                      ),
+                                      if (!_isMainExpanded) ...[
+                                        const SizedBox(height: 10),
+                                        Expanded(
+                                          flex: 35,
+                                          child: _buildParticipantGrid(
+                                            ch,
+                                            hostUid,
+                                            secondaryRemoteUids,
+                                            includeLocalTile: !showFloatingSelfView,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  )
+                                : _buildUnpinnedGrid(
+                                    ch,
+                                    hostUid,
+                                    remoteUids,
+                                    includeLocalTile: !showFloatingSelfView,
+                                  ),
+                          ),
+                          if (showFloatingSelfView)
+                            _buildFloatingLocalPreview(constraints),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 _buildGoogleMeetBottomBar(),
@@ -450,13 +473,18 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildUnpinnedGrid(String channelName, int? hostUid, List<int> remoteUids) {
+  Widget _buildUnpinnedGrid(
+    String channelName,
+    int? hostUid,
+    List<int> remoteUids, {
+    bool includeLocalTile = true,
+  }) {
     if (hostUid == null && _isMainExpanded) {
       return _buildWaitingHostTile();
     }
     final tiles = <Widget>[
       if (hostUid == null) _buildWaitingHostTile(),
-      _buildLocalUserTile(),
+      if (includeLocalTile) _buildLocalUserTile(),
       for (final uid in remoteUids) _buildRemoteParticipantTile(channelName, uid, hostUid),
     ];
 
@@ -921,11 +949,16 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildParticipantGrid(String channelName, int? hostUid, List<int> secondaryRemoteUids) {
+  Widget _buildParticipantGrid(
+    String channelName,
+    int? hostUid,
+    List<int> secondaryRemoteUids, {
+    bool includeLocalTile = true,
+  }) {
     final tiles = <Widget>[
       if (hostUid == null && (_isLocalPinned || _pip.isScreenSharing.value || _pinnedRemoteUid != null))
         _buildWaitingHostTile(compact: true),
-      if (!_isLocalPinned) _buildLocalUserTile(),
+      if (!_isLocalPinned && includeLocalTile) _buildLocalUserTile(),
       for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid, hostUid),
     ];
 
@@ -1076,6 +1109,122 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             shape: BoxShape.circle,
           ),
           child: const Icon(Icons.push_pin_outlined, size: 15, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingLocalPreview(BoxConstraints area) {
+    const double cardW = 96;
+    const double cardH = 136;
+    final double maxX = (area.maxWidth - cardW - 10).clamp(10.0, area.maxWidth);
+    final double maxY = (area.maxHeight - cardH - 10).clamp(10.0, area.maxHeight);
+
+    final Offset pos = _floatingSelfOffset ?? Offset(maxX, maxY);
+    final double left = pos.dx.clamp(10.0, maxX);
+    final double top = pos.dy.clamp(10.0, maxY);
+
+    final engine = _pip.engine;
+    final isCamOn = _pip.isCameraOn.value;
+    final isMicOn = _pip.isMicOn.value;
+    final isSpeaking = isMicOn && _pip.isLocalSpeaking.value;
+    final name = _currentUserName();
+    final avatarUrl = _currentUserAvatar();
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: GestureDetector(
+        onPanUpdate: (details) {
+          setState(() {
+            final current = _floatingSelfOffset ?? Offset(left, top);
+            final next = current + details.delta;
+            _floatingSelfOffset = Offset(
+              next.dx.clamp(10.0, maxX),
+              next.dy.clamp(10.0, maxY),
+            );
+          });
+        },
+        onTap: () {
+          setState(() {
+            _isUnpinned = false;
+            _isLocalPinned = true;
+            _pinnedRemoteUid = null;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: cardW,
+          height: cardH,
+          decoration: BoxDecoration(
+            color: const Color(0xFF28292C),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSpeaking ? const Color(0xFF8AB4F8) : Colors.white24,
+              width: isSpeaking ? 2.0 : 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isSpeaking
+                    ? const Color(0xFF8AB4F8).withValues(alpha: 0.35)
+                    : Colors.black.withValues(alpha: 0.55),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (isCamOn && engine != null)
+                  AgoraVideoView(
+                    controller: VideoViewController(
+                      rtcEngine: engine,
+                      canvas: const VideoCanvas(uid: 0),
+                    ),
+                  )
+                else
+                  _buildAvatarPlaceholder(
+                    name,
+                    avatarUrl,
+                    const Color(0xFF1A73E8),
+                    size: 34,
+                  ),
+                Positioned(
+                  left: 6,
+                  right: 6,
+                  bottom: 6,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildMicOrSpeakingIcon(!isMicOn, isSpeaking),
+                          const SizedBox(width: 4),
+                          const Text(
+                            "You",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
