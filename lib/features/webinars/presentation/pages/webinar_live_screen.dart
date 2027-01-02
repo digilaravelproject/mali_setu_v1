@@ -84,6 +84,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishMicrophoneTrack: true),
         );
+        await _pip.refreshVolumeIndication();
         _pip.isMicOn.value = true;
         controller.isMicOn.value = true;
       } catch (e) {
@@ -124,6 +125,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishCameraTrack: true),
         );
+        await _pip.refreshVolumeIndication();
         _pip.isCameraOn.value = true;
         controller.isCameraOn.value = true;
       } catch (e) {
@@ -137,6 +139,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await engine.muteLocalVideoStream(true);
         await engine.stopPreview();
         await engine.enableLocalVideo(false);
+        await _pip.refreshVolumeIndication();
         _pip.isCameraOn.value = false;
         controller.isCameraOn.value = false;
       } catch (e) {

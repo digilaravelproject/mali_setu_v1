@@ -98,6 +98,16 @@ class WebinarPipService extends GetxService {
     }
   }
 
+  Future<void> refreshVolumeIndication() async {
+    try {
+      await engine?.enableAudioVolumeIndication(
+        interval: 250,
+        smooth: 3,
+        reportVad: true,
+      );
+    } catch (_) {}
+  }
+
   Future<bool> enterSystemPipMode() async {
     if (!Platform.isAndroid) return false;
     try {
@@ -311,11 +321,11 @@ class WebinarPipService extends GetxService {
               final vol = s.volume ?? 0;
               final vad = s.vad ?? 0;
               if (uid == 0) {
-                if (isMicOn.value && (vol >= 2 || vad == 1)) {
+                if (isMicOn.value && (vol >= 5 || (vol >= 3 && vad == 1))) {
                   localActive = true;
                 }
               } else {
-                if (!mutedRemoteAudioUids.contains(uid) && vol >= 2) {
+                if (!mutedRemoteAudioUids.contains(uid) && vol >= 4) {
                   activeRemotes.add(uid);
                 }
               }
