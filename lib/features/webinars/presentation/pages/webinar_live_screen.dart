@@ -683,84 +683,101 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildWaitingHostTile() {
+  Widget _buildWaitingHostTile({bool compact = false}) {
     final speakerName = widget.webinar.speaker.name.isNotEmpty
         ? widget.webinar.speaker.name
         : "Speaker";
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        color: const Color(0xFF202124),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _buildMainVideoContent("", null),
-            // Top-right Pin Button
-            Positioned(
-              top: 10,
-              right: 10,
-              child: GestureDetector(
-                onTap: _openPinParticipantSheet,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.push_pin_rounded,
-                    size: 17,
-                    color: Color(0xFF1F1F1F),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 10,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.mic_off_rounded, color: Colors.white70, size: 14),
-                    const SizedBox(width: 6),
-                    Text(
-                      "$speakerName (Host)",
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+    return GestureDetector(
+      onTap: compact
+          ? () {
+              setState(() {
+                _isUnpinned = false;
+                _isLocalPinned = false;
+                _pinnedRemoteUid = null;
+              });
+            }
+          : null,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          color: const Color(0xFF202124),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildMainVideoContent("", null),
+              if (!compact) ...[
+                // Top-right Pin Button
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: GestureDetector(
+                    onTap: _openPinParticipantSheet,
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.push_pin_rounded,
+                        size: 17,
+                        color: Color(0xFF1F1F1F),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            // Bottom-right Fullscreen Expand Button
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: GestureDetector(
-                onTap: () => setState(() => _isMainExpanded = !_isMainExpanded),
+                // Bottom-right Fullscreen Expand Button
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _isMainExpanded = !_isMainExpanded),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _isMainExpanded ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                        size: 20,
+                        color: const Color(0xFF1F1F1F),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              Positioned(
+                left: compact ? 8 : 10,
+                bottom: compact ? 8 : 10,
                 child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 4 : 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Icon(
-                    _isMainExpanded ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                    size: 20,
-                    color: const Color(0xFF1F1F1F),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.mic_off_rounded, color: Colors.white70, size: compact ? 13 : 14),
+                      const SizedBox(width: 5),
+                      Text(
+                        "$speakerName (Host)",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: compact ? 11.5 : 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1048,6 +1065,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   Widget _buildParticipantGrid(String channelName, List<int> secondaryRemoteUids) {
     final tiles = <Widget>[
+      if (_remoteUid == null && (_isLocalPinned || _isScreenSharing || _pinnedRemoteUid != null))
+        _buildWaitingHostTile(compact: true),
       if (!_isLocalPinned) _buildLocalUserTile(),
       for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid),
     ];
