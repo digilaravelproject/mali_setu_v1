@@ -128,7 +128,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 _isJoined = true;
                 _isJoiningAgora = false;
                 if (_remoteUid == null) {
-                  _streamStatusText = "Waiting for speaker video stream...";
+                  _streamStatusText = "Waiting for host to join...";
                 }
               });
             }
@@ -612,6 +612,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   Widget _buildUnpinnedGrid(String channelName) {
     final tiles = <Widget>[
+      if (_remoteUid == null) _buildWaitingHostTile(),
       _buildLocalUserTile(showPinIcon: true),
       for (final uid in _remoteUids) _buildRemoteParticipantTile(channelName, uid, showPinIcon: true),
     ];
@@ -622,107 +623,103 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       _currentParticipantPage = pageCount - 1;
     }
 
+    if (tiles.length == 1) return tiles.first;
+    if (tiles.length == 2) {
+      return Column(
+        children: [
+          Expanded(child: tiles[0]),
+          const SizedBox(height: 10),
+          Expanded(child: tiles[1]),
+        ],
+      );
+    }
+    if (pageCount == 1) {
+      return GridView.builder(
+        physics: const BouncingScrollPhysics(),
+        itemCount: tiles.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 0.95,
+        ),
+        itemBuilder: (_, i) => tiles[i],
+      );
+    }
+
     return Column(
       children: [
-        if (_isJoiningAgora || _joinTokenFailed)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF202124),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                if (_isJoiningAgora)
-                  const CupertinoActivityIndicator(color: Colors.white, radius: 9)
-                else
-                  const Icon(Icons.info_outline_rounded, color: Color(0xFFFBBF24), size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _streamStatusText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ),
-                if (_joinTokenFailed)
-                  GestureDetector(
-                    onTap: _initAgoraAndJoin,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8AB4F8),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text(
-                        "Retry",
-                        style: TextStyle(color: Color(0xFF0F172A), fontSize: 11, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         Expanded(
-          child: tiles.length == 1
-              ? tiles.first
-              : tiles.length == 2
-                  ? Column(
-                      children: [
-                        Expanded(child: tiles[0]),
-                        const SizedBox(height: 10),
-                        Expanded(child: tiles[1]),
-                      ],
-                    )
-                  : pageCount == 1
-                      ? GridView.builder(
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: tiles.length,
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10,
-                            childAspectRatio: 0.95,
-                          ),
-                          itemBuilder: (_, i) => tiles[i],
-                        )
-                      : Column(
-                          children: [
-                            Expanded(
-                              child: PageView.builder(
-                                controller: _participantPageController,
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: pageCount,
-                                onPageChanged: (index) {
-                                  setState(() => _currentParticipantPage = index);
-                                },
-                                itemBuilder: (_, pageIndex) {
-                                  final start = pageIndex * perPage;
-                                  final rawEnd = start + perPage;
-                                  final end = rawEnd > tiles.length ? tiles.length : rawEnd;
-                                  final pageTiles = tiles.sublist(start, end);
-                                  return GridView.builder(
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: pageTiles.length,
-                                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      crossAxisSpacing: 10,
-                                      mainAxisSpacing: 10,
-                                      childAspectRatio: 0.95,
-                                    ),
-                                    itemBuilder: (_, i) => pageTiles[i],
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            _buildPageDots(pageCount),
-                          ],
-                        ),
+          child: PageView.builder(
+            controller: _participantPageController,
+            physics: const BouncingScrollPhysics(),
+            itemCount: pageCount,
+            onPageChanged: (index) {
+              setState(() => _currentParticipantPage = index);
+            },
+            itemBuilder: (_, pageIndex) {
+              final start = pageIndex * perPage;
+              final rawEnd = start + perPage;
+              final end = rawEnd > tiles.length ? tiles.length : rawEnd;
+              final pageTiles = tiles.sublist(start, end);
+              return GridView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: pageTiles.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 0.95,
+                ),
+                itemBuilder: (_, i) => pageTiles[i],
+              );
+            },
+          ),
         ),
+        const SizedBox(height: 8),
+        _buildPageDots(pageCount),
       ],
+    );
+  }
+
+  Widget _buildWaitingHostTile() {
+    final speakerName = widget.webinar.speaker.name.isNotEmpty
+        ? widget.webinar.speaker.name
+        : "Speaker";
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        color: const Color(0xFF202124),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildMainVideoContent("", null),
+            Positioned(
+              left: 10,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.62),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.mic_off_rounded, color: Colors.white70, size: 14),
+                    const SizedBox(width: 6),
+                    Text(
+                      "$speakerName (Host)",
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
