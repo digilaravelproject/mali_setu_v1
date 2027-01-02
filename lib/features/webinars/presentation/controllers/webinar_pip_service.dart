@@ -320,13 +320,12 @@ class WebinarPipService extends GetxService {
             for (final s in speakers) {
               final uid = s.uid ?? 0;
               final vol = s.volume ?? 0;
-              final vad = s.vad ?? 0;
               if (uid == 0) {
-                if (isMicOn.value && (vol >= 5 || (vol >= 3 && vad == 1))) {
+                if (isMicOn.value && vol >= 3) {
                   localActive = true;
                 }
               } else {
-                if (!mutedRemoteAudioUids.contains(uid) && vol >= 4) {
+                if (!mutedRemoteAudioUids.contains(uid) && vol >= 3) {
                   activeRemotes.add(uid);
                 }
               }
@@ -1146,7 +1145,7 @@ class _WebinarSpeakingWaveIndicatorState
               _bar(h2, s),
               _bar(h3, s),
             ],
-          ),
+            ),
         );
       },
     );

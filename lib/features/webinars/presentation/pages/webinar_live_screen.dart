@@ -954,21 +954,22 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   Widget _buildMainStageTile(String channelName, int? hostUid, int? activeTopUid) {
     final bool isCustomPinned = _isLocalPinned || (_pinnedRemoteUid != null && _pinnedRemoteUid != hostUid);
 
-    final bool isTopMuted = _isLocalPinned
-        ? !_pip.isMicOn.value
-        : (activeTopUid == null || _pip.mutedRemoteAudioUids.contains(activeTopUid));
-    final bool isTopSpeaking = !isTopMuted &&
-        (_isLocalPinned
-            ? _pip.isLocalSpeaking.value
-            : (activeTopUid != null && _pip.speakingRemoteUids.contains(activeTopUid)));
-
     final String topLabel = _isLocalPinned
         ? _localDisplayName()
         : (activeTopUid == null)
             ? _hostPillLabel()
             : _remoteDisplayName(activeTopUid, hostUid);
 
-    return AnimatedContainer(
+    return Obx(() {
+      final bool isTopMuted = _isLocalPinned
+          ? !_pip.isMicOn.value
+          : (activeTopUid == null || _pip.mutedRemoteAudioUids.contains(activeTopUid));
+      final bool isTopSpeaking = !isTopMuted &&
+          (_isLocalPinned
+              ? _pip.isLocalSpeaking.value
+              : (activeTopUid != null && _pip.speakingRemoteUids.contains(activeTopUid)));
+
+      return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: const Color(0xFF202124),
@@ -1067,6 +1068,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         ),
       ),
     );
+    });
   }
 
   Widget _buildParticipantGrid(
@@ -1369,11 +1371,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final avatarUrl = _currentUserAvatar();
     final name = _currentUserName();
     final engine = _pip.engine;
-    final isCamOn = _pip.isCameraOn.value;
-    final isMicOn = _pip.isMicOn.value;
-    final isSpeaking = isMicOn && _pip.isLocalSpeaking.value;
 
-    return AnimatedContainer(
+    return Obx(() {
+      final isCamOn = _pip.isCameraOn.value;
+      final isMicOn = _pip.isMicOn.value;
+      final isSpeaking = isMicOn && _pip.isLocalSpeaking.value;
+
+      return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: const Color(0xFF28292C),
@@ -1458,11 +1462,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         ),
       ),
     );
+    });
   }
 
   Widget _buildRemoteParticipantTile(String channelName, int uid, int? hostUid) {
-    final isMuted = _pip.mutedRemoteAudioUids.contains(uid);
-    final isSpeaking = !isMuted && _pip.speakingRemoteUids.contains(uid);
     final tileLabel = _remoteDisplayName(uid, hostUid);
     final avatarName = uid == hostUid ? _hostDisplayName() : tileLabel;
     final avatarPhoto = uid == hostUid
@@ -1470,7 +1473,11 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         : (_pip.remoteUserPhotos[uid] ?? "");
     final engine = _pip.engine;
 
-    return AnimatedContainer(
+    return Obx(() {
+      final isMuted = _pip.mutedRemoteAudioUids.contains(uid);
+      final isSpeaking = !isMuted && _pip.speakingRemoteUids.contains(uid);
+
+      return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: const Color(0xFF28292C),
@@ -1555,6 +1562,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         ),
       ),
     );
+    });
   }
 
   void _openMoreOptionsSheet() {
