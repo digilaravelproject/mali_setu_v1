@@ -827,44 +827,144 @@ class _FloatingWebinarPip extends StatelessWidget {
     required double height,
   }) {
     const initial = 'Y';
+    final isMicOn = service.isMicOn.value;
+    final isSpeaking = isMicOn && service.isLocalSpeaking.value;
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       width: width,
       height: height,
       decoration: BoxDecoration(
         color: const Color(0xFF28292C),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white30, width: 1),
+        border: Border.all(
+          color: isSpeaking ? const Color(0xFF8AB4F8) : Colors.white30,
+          width: isSpeaking ? 1.8 : 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 6,
+            color: isSpeaking
+                ? const Color(0xFF8AB4F8).withValues(alpha: 0.4)
+                : Colors.black.withValues(alpha: 0.45),
+            blurRadius: isSpeaking ? 8 : 6,
             offset: const Offset(0, 2),
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: hasLocalVideo
-          ? AgoraVideoView(
-              controller: VideoViewController(
-                rtcEngine: service.engine!,
-                canvas: const VideoCanvas(uid: 0),
-              ),
-            )
-          : Center(
-              child: CircleAvatar(
-                radius: width * 0.28,
-                backgroundColor: const Color(0xFF1A73E8),
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: width * 0.24,
-                    fontWeight: FontWeight.w700,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (hasLocalVideo)
+              AgoraVideoView(
+                controller: VideoViewController(
+                  rtcEngine: service.engine!,
+                  canvas: const VideoCanvas(uid: 0),
+                ),
+              )
+            else
+              Center(
+                child: CircleAvatar(
+                  radius: width * 0.28,
+                  backgroundColor: const Color(0xFF1A73E8),
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: width * 0.24,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
+            Positioned(
+              left: 3,
+              bottom: 3,
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: !isMicOn
+                    ? const Icon(Icons.mic_off_rounded, size: 10, color: Colors.white70)
+                    : isSpeaking
+                        ? const WebinarSpeakingWaveIndicator(size: 10)
+                        : const Icon(Icons.mic_rounded, size: 10, color: Color(0xFF34A853)),
+              ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class WebinarSpeakingWaveIndicator extends StatefulWidget {
+  final double size;
+  const WebinarSpeakingWaveIndicator({super.key, this.size = 14});
+
+  @override
+  State<WebinarSpeakingWaveIndicator> createState() =>
+      _WebinarSpeakingWaveIndicatorState();
+}
+
+class _WebinarSpeakingWaveIndicatorState
+    extends State<WebinarSpeakingWaveIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, _) {
+        final t = _animController.value;
+        final h1 = (s * 0.28) + (t * s * 0.56);
+        final h2 = (s * 0.85) - (t * s * 0.42);
+        final h3 = (s * 0.42) + (t * s * 0.42);
+        return SizedBox(
+          width: s,
+          height: s,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _bar(h1, s),
+              _bar(h2, s),
+              _bar(h3, s),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _bar(double height, double size) {
+    return Container(
+      width: size * 0.18,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF8AB4F8),
+        borderRadius: BorderRadius.circular(2),
+      ),
     );
   }
 }

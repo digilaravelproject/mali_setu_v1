@@ -416,6 +416,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 (1 + remoteUids.length) > 4 && !_isLocalPinned;
 
             if (_pip.isInSystemPipMode.value) {
+              final isLocalMicOn = _pip.isMicOn.value;
+              final isLocalSpeaking = isLocalMicOn && _pip.isLocalSpeaking.value;
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -424,38 +426,87 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     Positioned(
                       right: 8,
                       bottom: 8,
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
                         width: 42,
                         height: 56,
                         decoration: BoxDecoration(
                           color: const Color(0xFF28292C),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.white30, width: 1),
+                          border: Border.all(
+                            color: isLocalSpeaking
+                                ? const Color(0xFF8AB4F8)
+                                : Colors.white30,
+                            width: isLocalSpeaking ? 1.8 : 1.0,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isLocalSpeaking
+                                  ? const Color(0xFF8AB4F8).withValues(alpha: 0.4)
+                                  : Colors.black.withValues(alpha: 0.45),
+                              blurRadius: isLocalSpeaking ? 8 : 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: _pip.isCameraOn.value && _pip.engine != null
-                            ? AgoraVideoView(
-                                controller: VideoViewController(
-                                  rtcEngine: _pip.engine!,
-                                  canvas: const VideoCanvas(uid: 0),
-                                ),
-                              )
-                            : Center(
-                                child: CircleAvatar(
-                                  radius: 11,
-                                  backgroundColor: const Color(0xFF1A73E8),
-                                  child: Text(
-                                    _currentUserName().isNotEmpty
-                                        ? _currentUserName()[0].toUpperCase()
-                                        : 'Y',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (_pip.isCameraOn.value && _pip.engine != null)
+                                AgoraVideoView(
+                                  controller: VideoViewController(
+                                    rtcEngine: _pip.engine!,
+                                    canvas: const VideoCanvas(uid: 0),
+                                  ),
+                                )
+                              else
+                                Center(
+                                  child: CircleAvatar(
+                                    radius: 11,
+                                    backgroundColor: const Color(0xFF1A73E8),
+                                    child: Text(
+                                      _currentUserName().isNotEmpty
+                                          ? _currentUserName()[0].toUpperCase()
+                                          : 'Y',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
+                              Positioned(
+                                left: 3,
+                                bottom: 3,
+                                child: Container(
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: !isLocalMicOn
+                                      ? const Icon(
+                                          Icons.mic_off_rounded,
+                                          size: 10,
+                                          color: Colors.white70,
+                                        )
+                                      : isLocalSpeaking
+                                          ? const WebinarSpeakingWaveIndicator(
+                                              size: 10,
+                                            )
+                                          : const Icon(
+                                              Icons.mic_rounded,
+                                              size: 10,
+                                              color: Color(0xFF34A853),
+                                            ),
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                 ],
