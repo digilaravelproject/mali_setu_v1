@@ -719,6 +719,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final bool isTopMuted = _isLocalPinned
         ? !_pip.isMicOn.value
         : (activeTopUid == null || _pip.mutedRemoteAudioUids.contains(activeTopUid));
+    final bool isTopSpeaking = !isTopMuted &&
+        (_isLocalPinned
+            ? _pip.isLocalSpeaking.value
+            : (activeTopUid != null && _pip.speakingRemoteUids.contains(activeTopUid)));
 
     final String topLabel = _isLocalPinned
         ? _localDisplayName()
@@ -726,10 +730,27 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             ? _hostPillLabel()
             : _remoteDisplayName(activeTopUid, hostUid);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
         color: const Color(0xFF202124),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isTopSpeaking ? const Color(0xFF8AB4F8) : Colors.transparent,
+          width: isTopSpeaking ? 2.4 : 0,
+        ),
+        boxShadow: isTopSpeaking
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF8AB4F8).withValues(alpha: 0.35),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -769,11 +790,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        isTopMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                        color: isTopMuted ? Colors.white70 : const Color(0xFF34A853),
-                        size: 14,
-                      ),
+                      _buildMicOrSpeakingIcon(isTopMuted, isTopSpeaking),
                       const SizedBox(width: 6),
                       Text(
                         topLabel,
@@ -980,11 +997,29 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final engine = _pip.engine;
     final isCamOn = _pip.isCameraOn.value;
     final isMicOn = _pip.isMicOn.value;
+    final isSpeaking = isMicOn && _pip.isLocalSpeaking.value;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
         color: const Color(0xFF28292C),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isSpeaking ? const Color(0xFF8AB4F8) : Colors.transparent,
+          width: isSpeaking ? 2.2 : 0,
+        ),
+        boxShadow: isSpeaking
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF8AB4F8).withValues(alpha: 0.35),
+                  blurRadius: 10,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1013,11 +1048,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                        size: 13,
-                        color: isMicOn ? const Color(0xFF34A853) : Colors.white70,
-                      ),
+                      _buildMicOrSpeakingIcon(!isMicOn, isSpeaking),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
@@ -1051,6 +1082,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   Widget _buildRemoteParticipantTile(String channelName, int uid, int? hostUid) {
     final isMuted = _pip.mutedRemoteAudioUids.contains(uid);
+    final isSpeaking = !isMuted && _pip.speakingRemoteUids.contains(uid);
     final tileLabel = _remoteDisplayName(uid, hostUid);
     final avatarName = uid == hostUid ? _hostDisplayName() : tileLabel;
     final avatarPhoto = uid == hostUid
@@ -1058,10 +1090,27 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         : (_pip.remoteUserPhotos[uid] ?? "");
     final engine = _pip.engine;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
         color: const Color(0xFF28292C),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isSpeaking ? const Color(0xFF8AB4F8) : Colors.transparent,
+          width: isSpeaking ? 2.2 : 0,
+        ),
+        boxShadow: isSpeaking
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF8AB4F8).withValues(alpha: 0.35),
+                  blurRadius: 10,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1090,11 +1139,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                        size: 13,
-                        color: isMuted ? Colors.white70 : const Color(0xFF34A853),
-                      ),
+                      _buildMicOrSpeakingIcon(isMuted, isSpeaking),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
@@ -2125,6 +2170,80 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMicOrSpeakingIcon(bool isMuted, bool isSpeaking) {
+    if (isMuted) {
+      return const Icon(Icons.mic_off_rounded, size: 13, color: Colors.white70);
+    }
+    if (isSpeaking) {
+      return const _SpeakingWaveIndicator();
+    }
+    return const Icon(Icons.mic_rounded, size: 13, color: Color(0xFF34A853));
+  }
+}
+
+class _SpeakingWaveIndicator extends StatefulWidget {
+  const _SpeakingWaveIndicator();
+
+  @override
+  State<_SpeakingWaveIndicator> createState() => _SpeakingWaveIndicatorState();
+}
+
+class _SpeakingWaveIndicatorState extends State<_SpeakingWaveIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, _) {
+        final t = _animController.value;
+        final h1 = 4.0 + (t * 8.0);
+        final h2 = 12.0 - (t * 6.0);
+        final h3 = 6.0 + (t * 6.0);
+        return SizedBox(
+          width: 14,
+          height: 14,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _bar(h1),
+              _bar(h2),
+              _bar(h3),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _bar(double height) {
+    return Container(
+      width: 2.5,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF8AB4F8),
+        borderRadius: BorderRadius.circular(2),
+      ),
     );
   }
 }

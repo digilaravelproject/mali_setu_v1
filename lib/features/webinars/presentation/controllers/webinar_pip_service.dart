@@ -30,6 +30,8 @@ class WebinarPipService extends GetxService {
   final RxnInt hostRemoteUid = RxnInt();
   final RxList<int> remoteUids = <int>[].obs;
   final RxSet<int> mutedRemoteAudioUids = <int>{}.obs;
+  final RxSet<int> speakingRemoteUids = <int>{}.obs;
+  final RxBool isLocalSpeaking = false.obs;
   final RxSet<int> activeRemoteVideoUids = <int>{}.obs;
   final RxMap<int, String> remoteUserNames = <int, String>{}.obs;
   final RxMap<int, String> remoteUserPhotos = <int, String>{}.obs;
@@ -112,6 +114,8 @@ class WebinarPipService extends GetxService {
     hostRemoteUid.value = null;
     remoteUids.clear();
     mutedRemoteAudioUids.clear();
+    speakingRemoteUids.clear();
+    isLocalSpeaking.value = false;
     activeRemoteVideoUids.clear();
     remoteUserNames.clear();
     remoteUserPhotos.clear();
@@ -220,6 +224,7 @@ class WebinarPipService extends GetxService {
             _rawAccountByUid.remove(remoteUid);
             _matchedMemberUids.remove(remoteUid);
             mutedRemoteAudioUids.remove(remoteUid);
+            speakingRemoteUids.remove(remoteUid);
             activeRemoteVideoUids.remove(remoteUid);
             if (hostRemoteUid.value == remoteUid) {
               hostRemoteUid.value = null;
@@ -229,9 +234,31 @@ class WebinarPipService extends GetxService {
           onUserMuteAudio: (RtcConnection connection, int remoteUid, bool muted) {
             if (muted) {
               mutedRemoteAudioUids.add(remoteUid);
+              speakingRemoteUids.remove(remoteUid);
             } else {
               mutedRemoteAudioUids.remove(remoteUid);
             }
+          },
+          onAudioVolumeIndication: (RtcConnection connection,
+              List<AudioVolumeInfo> speakers, int speakerNumber, int totalVolume) {
+            bool localActive = false;
+            final activeRemotes = <int>{};
+            for (final s in speakers) {
+              final uid = s.uid ?? 0;
+              final vol = s.volume ?? 0;
+              final vad = s.vad ?? 0;
+              if (uid == 0) {
+                if (isMicOn.value && (vol > 10 || vad == 1)) {
+                  localActive = true;
+                }
+              } else {
+                if (!mutedRemoteAudioUids.contains(uid) && vol > 10) {
+                  activeRemotes.add(uid);
+                }
+              }
+            }
+            isLocalSpeaking.value = localActive;
+            speakingRemoteUids.assignAll(activeRemotes);
           },
           onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
             if (muted) {
@@ -277,6 +304,11 @@ class WebinarPipService extends GetxService {
       await engine!.enableVideo();
       await engine!.enableLocalVideo(false);
       await engine!.enableAudio();
+      await engine!.enableAudioVolumeIndication(
+        interval: 250,
+        smooth: 3,
+        reportVad: true,
+      );
       await engine!.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
       try {
         await engine!.setDefaultAudioRouteToSpeakerphone(isSpeakerPhoneOn.value);
@@ -492,6 +524,8 @@ class WebinarPipService extends GetxService {
     remoteUids.clear();
     activeRemoteVideoUids.clear();
     mutedRemoteAudioUids.clear();
+    speakingRemoteUids.clear();
+    isLocalSpeaking.value = false;
     remoteUserNames.clear();
     remoteUserPhotos.clear();
     participantsData.value = null;
