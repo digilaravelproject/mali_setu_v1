@@ -555,9 +555,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
   bool get _hasPinnedStage {
     if (_isScreenSharing) return true;
-    if (_isUnpinned) return false;
-    if (_isLocalPinned) return true;
-    return (_pinnedRemoteUid ?? _remoteUid) != null;
+    return !_isUnpinned;
   }
 
   @override
