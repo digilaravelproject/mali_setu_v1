@@ -704,7 +704,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _buildMainVideoContent("", null),
+            _buildWaitingHostBackground(),
             if (compact)
               _buildTilePinButton(() {
                 setState(() {
@@ -971,9 +971,14 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     return name.isNotEmpty ? name : "Host";
   }
 
+  String _hostPillLabel() {
+    final name = widget.webinar.speaker.name.trim();
+    return name.isNotEmpty ? "$name (Host)" : "Host";
+  }
+
   String _remoteDisplayName(int uid) {
     if (uid == _remoteUid) {
-      return "${_hostDisplayName()} (Host)";
+      return _hostPillLabel();
     }
     final resolved = _remoteUserNames[uid]?.trim() ?? '';
     return resolved.isNotEmpty ? resolved : "Member $uid";
@@ -990,7 +995,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     final String topLabel = _isLocalPinned
         ? _localDisplayName()
         : (activeTopUid == null)
-            ? "${_hostDisplayName()} (Host)"
+            ? _hostPillLabel()
             : _remoteDisplayName(activeTopUid);
 
     return ClipRRect(
@@ -2059,6 +2064,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         size: 76,
       );
     }
+    return _buildWaitingHostBackground();
+  }
+
+  Widget _buildWaitingHostBackground() {
     return Stack(
       fit: StackFit.expand,
       children: [
