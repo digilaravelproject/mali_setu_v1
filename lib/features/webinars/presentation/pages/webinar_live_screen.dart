@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../../../widgets/custom_snack_bar.dart';
-import '../../data/models/agora_token_model.dart';
 import '../../data/models/webinar_model.dart';
+import '../controllers/webinar_pip_service.dart';
 import '../controllers/webinars_controller.dart';
 
 class WebinarLiveScreen extends StatefulWidget {
@@ -25,330 +25,61 @@ class WebinarLiveScreen extends StatefulWidget {
 
 class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   final controller = Get.find<WebinarsController>();
+  final WebinarPipService _pip = WebinarPipService.to;
   final ScrollController _commentsScrollController = ScrollController();
+  final PageController _participantPageController = PageController();
 
-  // Agora Engine & State
-  RtcEngine? _engine;
-  bool _isJoiningAgora = false;
-  bool _isJoined = false;
-  int? _remoteUid; // Default Host / Speaker UID
   int? _pinnedRemoteUid; // User-pinned remote UID (null = default host)
   bool _isLocalPinned = false; // True when user pins "You" to top stage
   bool _isUnpinned = false; // True when user explicitly unpins to view full grid
-  final List<int> _remoteUids = [];
-  final Map<int, String> _remoteUserNames = {};
-  final Set<int> _mutedRemoteAudioUids = {};
-  final Set<int> _activeRemoteVideoUids = {};
-  bool _isMicOn = false;
-  bool _isCameraOn = false;
-  bool _isFrontCamera = true;
-  bool _isScreenSharing = false;
-  bool _isSpeakerPhoneOn = true;
   bool _isMainExpanded = false;
-  final PageController _participantPageController = PageController();
   int _currentParticipantPage = 0;
-  String _streamStatusText = "Connecting to live session...";
-  bool _joinTokenFailed = false;
-  AgoraJoinTokenData? _tokenData;
 
   @override
   void initState() {
     super.initState();
-    controller.chatMessages.clear();
-    controller.qaMessages.clear();
-    controller.liveViewerCount.value = widget.webinar.registeredCount;
+    final isRestoring = _pip.isSessionActiveFor(widget.webinar.id);
+    if (!isRestoring) {
+      controller.chatMessages.clear();
+      controller.qaMessages.clear();
+      controller.liveViewerCount.value = widget.webinar.registeredCount;
+    }
     controller.fetchWebinarComments(widget.webinar.id, isRefresh: true);
-    controller.isMicOn.value = false;
-    controller.isCameraOn.value = false;
-    _initAgoraAndJoin();
+    _pip.startOrAttachSession(widget.webinar);
   }
 
-  Future<void> _initAgoraAndJoin() async {
-    if (!mounted) return;
-    setState(() {
-      _isJoiningAgora = true;
-      _joinTokenFailed = false;
-      _streamStatusText = "Fetching live stream access...";
-    });
-
-    try {
-      // 1. Fetch Agora Join Token from backend API: GET /api/webinars/{id}/join-token
-      final tokenData = await controller.getWebinarJoinToken(widget.webinar.id);
-
-      if (tokenData == null || (tokenData.token.isEmpty && tokenData.appId.isEmpty)) {
-        if (mounted) {
-          setState(() {
-            _isJoiningAgora = false;
-            _joinTokenFailed = true;
-            _streamStatusText = tokenData?.message.isNotEmpty == true
-                ? tokenData!.message
-                : "Webinar meeting has not started yet or access is restricted.";
-          });
-        }
-        return;
-      }
-
-      _tokenData = tokenData;
-
-      final appId = tokenData.appId;
-      if (appId.isEmpty) {
-        if (mounted) {
-          setState(() {
-            _isJoiningAgora = false;
-            _joinTokenFailed = true;
-            _streamStatusText = "Agora App ID is missing from server response.";
-          });
-        }
-        return;
-      }
-
-      final channelName = tokenData.channel.isNotEmpty
-          ? tokenData.channel
-          : widget.webinar.agoraChannel;
-
-      if (mounted) {
-        setState(() {
-          _streamStatusText = "Joining channel: $channelName...";
-        });
-      }
-
-      // 2. Initialize Agora Engine
-      _engine = createAgoraRtcEngine();
-      await _engine!.initialize(RtcEngineContext(
-        appId: appId,
-        channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
-      ));
-
-      // 3. Register Event Handlers
-      _engine!.registerEventHandler(
-        RtcEngineEventHandler(
-          onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
-            debugPrint("[Agora] User joined channel successfully: ${connection.channelId}, localUid: ${connection.localUid}");
-            if (mounted) {
-              setState(() {
-                _isJoined = true;
-                _isJoiningAgora = false;
-                if (_remoteUid == null) {
-                  _streamStatusText = "Waiting for host to join...";
-                }
-              });
-            }
-          },
-          onConnectionStateChanged: (RtcConnection connection, ConnectionStateType state, ConnectionChangedReasonType reason) {
-            debugPrint("[Agora] Connection state: $state, reason: $reason");
-            if (state == ConnectionStateType.connectionStateConnected) {
-              if (mounted) {
-                setState(() {
-                  _isJoined = true;
-                  _isJoiningAgora = false;
-                  if (_remoteUid == null) {
-                    _streamStatusText = "Waiting for speaker video stream...";
-                  }
-                });
-              }
-            } else if (state == ConnectionStateType.connectionStateFailed) {
-              if (mounted) {
-                setState(() {
-                  _isJoiningAgora = false;
-                  _joinTokenFailed = true;
-                  _streamStatusText = "Connection failed: ${reason.name}";
-                });
-              }
-            }
-          },
-          onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
-            debugPrint("[Agora] Remote participant joined: $remoteUid");
-            if (mounted) {
-              setState(() {
-                if (!_remoteUids.contains(remoteUid)) {
-                  _remoteUids.add(remoteUid);
-                }
-                final account = _remoteUserNames[remoteUid]?.toLowerCase() ?? '';
-                if (account.startsWith('host-')) {
-                  _remoteUid = remoteUid;
-                }
-                _isJoined = true;
-                _isJoiningAgora = false;
-                _streamStatusText = "Live";
-              });
-            }
-          },
-          onUserInfoUpdated: (int uid, UserInfo info) {
-            final account = info.userAccount?.trim() ?? '';
-            debugPrint("[Agora] UserInfo updated: uid=$uid, userAccount=$account");
-            if (account.isNotEmpty && mounted) {
-              setState(() {
-                _remoteUserNames[uid] = account;
-                if (account.toLowerCase().startsWith('host-')) {
-                  _remoteUid = uid;
-                }
-              });
-            }
-          },
-          onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
-            debugPrint("[Agora] Remote participant went offline: $remoteUid, reason: $reason");
-            if (mounted) {
-              setState(() {
-                _remoteUids.remove(remoteUid);
-                _remoteUserNames.remove(remoteUid);
-                _mutedRemoteAudioUids.remove(remoteUid);
-                _activeRemoteVideoUids.remove(remoteUid);
-                if (_pinnedRemoteUid == remoteUid) {
-                  _pinnedRemoteUid = null;
-                }
-                if (_remoteUid == remoteUid) {
-                  _remoteUid = null;
-                  _streamStatusText = "Speaker paused or ended the stream.";
-                }
-              });
-            }
-          },
-          onUserMuteAudio: (RtcConnection connection, int remoteUid, bool muted) {
-            if (mounted) {
-              setState(() {
-                if (muted) {
-                  _mutedRemoteAudioUids.add(remoteUid);
-                } else {
-                  _mutedRemoteAudioUids.remove(remoteUid);
-                }
-              });
-            }
-          },
-          onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
-            if (mounted) {
-              setState(() {
-                if (muted) {
-                  _activeRemoteVideoUids.remove(remoteUid);
-                } else {
-                  _activeRemoteVideoUids.add(remoteUid);
-                }
-              });
-            }
-          },
-          onRemoteVideoStateChanged: (RtcConnection connection, int remoteUid, RemoteVideoState state, RemoteVideoStateReason reason, int elapsed) {
-            if (mounted) {
-              setState(() {
-                if (state == RemoteVideoState.remoteVideoStateDecoding ||
-                    state == RemoteVideoState.remoteVideoStateStarting) {
-                  _activeRemoteVideoUids.add(remoteUid);
-                } else if (state == RemoteVideoState.remoteVideoStateStopped ||
-                    state == RemoteVideoState.remoteVideoStateFrozen ||
-                    state == RemoteVideoState.remoteVideoStateFailed) {
-                  _activeRemoteVideoUids.remove(remoteUid);
-                }
-              });
-            }
-          },
-          onTokenPrivilegeWillExpire: (RtcConnection connection, String token) async {
-            debugPrint("[Agora] Token privilege will expire soon, renewing...");
-            final refreshed = await controller.getWebinarJoinToken(widget.webinar.id);
-            if (refreshed != null && refreshed.token.isNotEmpty) {
-              await _engine?.renewToken(refreshed.token);
-            }
-          },
-          onLocalVideoStateChanged: (VideoSourceType source, LocalVideoStreamState state, LocalVideoStreamReason reason) {
-            debugPrint("[Agora] Local video state changed: source=$source, state=$state, reason=$reason");
-            if (source == VideoSourceType.videoSourceScreen) {
-              if (state == LocalVideoStreamState.localVideoStreamStateStopped ||
-                  state == LocalVideoStreamState.localVideoStreamStateFailed) {
-                if (mounted && _isScreenSharing) {
-                  setState(() {
-                    _isScreenSharing = false;
-                  });
-                  CustomSnackBar.showInfo(message: "Screen sharing ended");
-                }
-              }
-            }
-          },
-          onError: (ErrorCodeType err, String msg) {
-            debugPrint("[Agora Error] $err - $msg");
-          },
-        ),
-      );
-
-      // 4. Enable Audio & Video
-      await _engine!.enableVideo();
-      await _engine!.enableLocalVideo(false); // Keep local camera hardware off until user turns it on
-      await _engine!.enableAudio();
-      await _engine!.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-      try {
-        await _engine!.setDefaultAudioRouteToSpeakerphone(_isSpeakerPhoneOn);
-      } catch (e) {
-        debugPrint("[Agora Audio Route Error] $e");
-      }
-
-      // 5. User mic starts muted
-      await _engine!.muteLocalAudioStream(true);
-      await _engine!.muteLocalVideoStream(true);
-
-      // 6. Join Channel (support both String userAccount and numeric uid)
-      const channelMediaOptions = ChannelMediaOptions(
-        channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
-        clientRoleType: ClientRoleType.clientRoleBroadcaster,
-        publishCameraTrack: false,
-        publishMicrophoneTrack: false,
-        autoSubscribeAudio: true,
-        autoSubscribeVideo: true,
-      );
-
-      if (tokenData.userAccount.isNotEmpty && int.tryParse(tokenData.userAccount) == null) {
-        debugPrint("[Agora] Joining with userAccount: ${tokenData.userAccount}");
-        await _engine!.joinChannelWithUserAccount(
-          token: tokenData.token,
-          channelId: channelName,
-          userAccount: tokenData.userAccount,
-          options: channelMediaOptions,
-        );
-      } else {
-        debugPrint("[Agora] Joining with numeric uid: ${tokenData.uid}");
-        await _engine!.joinChannel(
-          token: tokenData.token,
-          channelId: channelName,
-          uid: tokenData.uid,
-          options: channelMediaOptions,
-        );
-      }
-
-      // Safety Timeout: Prevent infinite spinner if host is not yet streaming
-      Future.delayed(const Duration(seconds: 12), () {
-        if (mounted && !_isJoined && _isJoiningAgora) {
-          setState(() {
-            _isJoiningAgora = false;
-            _joinTokenFailed = true;
-            _streamStatusText = "Connecting took too long. Host may still be preparing the live stream.";
-          });
-        }
-      });
-    } catch (e) {
-      debugPrint("[Agora Init Error] $e");
-      if (mounted) {
-        setState(() {
-          _isJoiningAgora = false;
-          _joinTokenFailed = true;
-          _streamStatusText = "Failed to connect to live stream: $e";
-        });
-      }
+  void _minimizeToPip() {
+    if (_pip.engine != null) {
+      _pip.enterPipMode();
     }
+    Get.back();
+  }
+
+  Future<void> _endCallAndExit() async {
+    await _pip.endSession();
+    Get.back();
+    CustomSnackBar.showInfo(message: "Left live webinar");
   }
 
   Future<void> _toggleMic() async {
-    if (_engine == null || !_isJoined) {
+    final engine = _pip.engine;
+    if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
       return;
     }
 
-    if (!_isMicOn) {
+    if (!_pip.isMicOn.value) {
       final status = await Permission.microphone.request();
       if (!status.isGranted) {
         CustomSnackBar.showError(message: "Microphone permission is required to speak.");
         return;
       }
       try {
-        await _engine!.muteLocalAudioStream(false);
-        await _engine!.updateChannelMediaOptions(
+        await engine.muteLocalAudioStream(false);
+        await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishMicrophoneTrack: true),
         );
-        setState(() => _isMicOn = true);
+        _pip.isMicOn.value = true;
         controller.isMicOn.value = true;
         CustomSnackBar.showInfo(message: "Microphone turned on");
       } catch (e) {
@@ -356,11 +87,11 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       }
     } else {
       try {
-        await _engine!.updateChannelMediaOptions(
+        await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishMicrophoneTrack: false),
         );
-        await _engine!.muteLocalAudioStream(true);
-        setState(() => _isMicOn = false);
+        await engine.muteLocalAudioStream(true);
+        _pip.isMicOn.value = false;
         controller.isMicOn.value = false;
         CustomSnackBar.showInfo(message: "Microphone muted");
       } catch (e) {
@@ -370,25 +101,26 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _toggleCamera() async {
-    if (_engine == null || !_isJoined) {
+    final engine = _pip.engine;
+    if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
       return;
     }
 
-    if (!_isCameraOn) {
+    if (!_pip.isCameraOn.value) {
       final status = await Permission.camera.request();
       if (!status.isGranted) {
         CustomSnackBar.showError(message: "Camera permission is required to turn on video.");
         return;
       }
       try {
-        await _engine!.enableLocalVideo(true);
-        await _engine!.muteLocalVideoStream(false);
-        await _engine!.startPreview();
-        await _engine!.updateChannelMediaOptions(
+        await engine.enableLocalVideo(true);
+        await engine.muteLocalVideoStream(false);
+        await engine.startPreview();
+        await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishCameraTrack: true),
         );
-        setState(() => _isCameraOn = true);
+        _pip.isCameraOn.value = true;
         controller.isCameraOn.value = true;
         CustomSnackBar.showInfo(message: "Camera turned on");
       } catch (e) {
@@ -396,13 +128,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       }
     } else {
       try {
-        await _engine!.updateChannelMediaOptions(
+        await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishCameraTrack: false),
         );
-        await _engine!.muteLocalVideoStream(true);
-        await _engine!.stopPreview();
-        await _engine!.enableLocalVideo(false);
-        setState(() => _isCameraOn = false);
+        await engine.muteLocalVideoStream(true);
+        await engine.stopPreview();
+        await engine.enableLocalVideo(false);
+        _pip.isCameraOn.value = false;
         controller.isCameraOn.value = false;
         CustomSnackBar.showInfo(message: "Camera turned off");
       } catch (e) {
@@ -412,23 +144,25 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _switchCamera() async {
-    if (_engine != null && _isCameraOn) {
+    final engine = _pip.engine;
+    if (engine != null && _pip.isCameraOn.value) {
       HapticFeedback.lightImpact();
-      await _engine!.switchCamera();
-      setState(() => _isFrontCamera = !_isFrontCamera);
+      await engine.switchCamera();
+      _pip.isFrontCamera.value = !_pip.isFrontCamera.value;
     }
   }
 
   Future<void> _toggleSpeakerPhone() async {
-    if (_engine == null || !_isJoined) {
+    final engine = _pip.engine;
+    if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
       return;
     }
     HapticFeedback.lightImpact();
-    final next = !_isSpeakerPhoneOn;
+    final next = !_pip.isSpeakerPhoneOn.value;
     try {
-      await _engine!.setEnableSpeakerphone(next);
-      setState(() => _isSpeakerPhoneOn = next);
+      await engine.setEnableSpeakerphone(next);
+      _pip.isSpeakerPhoneOn.value = next;
       CustomSnackBar.showInfo(message: next ? "Speakerphone ON" : "Speakerphone OFF");
     } catch (e) {
       debugPrint("[Speakerphone Error] $e");
@@ -436,30 +170,29 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _toggleScreenShare() async {
-    if (_engine == null || !_isJoined) {
+    final engine = _pip.engine;
+    if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
       return;
     }
 
     HapticFeedback.mediumImpact();
 
-    if (!_isScreenSharing) {
+    if (!_pip.isScreenSharing.value) {
       try {
-        if (_isCameraOn) {
+        if (_pip.isCameraOn.value) {
           try {
-            await _engine!.muteLocalVideoStream(true);
-            await _engine!.stopPreview();
-            await _engine!.enableLocalVideo(false);
-            if (mounted) {
-              setState(() => _isCameraOn = false);
-              controller.isCameraOn.value = false;
-            }
+            await engine.muteLocalVideoStream(true);
+            await engine.stopPreview();
+            await engine.enableLocalVideo(false);
+            _pip.isCameraOn.value = false;
+            controller.isCameraOn.value = false;
           } catch (e) {
             debugPrint("[Camera Pause Error] $e");
           }
         }
 
-        await _engine!.startScreenCapture(
+        await engine.startScreenCapture(
           const ScreenCaptureParameters2(
             captureAudio: true,
             captureVideo: true,
@@ -471,11 +204,11 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ),
         );
 
-        await _engine!.enableVideo();
-        await _engine!.enableLocalVideo(true);
-        await _engine!.muteLocalVideoStream(false);
+        await engine.enableVideo();
+        await engine.enableLocalVideo(true);
+        await engine.muteLocalVideoStream(false);
 
-        await _engine!.updateChannelMediaOptions(
+        await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(
             publishScreenCaptureVideo: true,
             publishScreenCaptureAudio: true,
@@ -485,69 +218,42 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ),
         );
 
-        if (mounted) {
-          setState(() => _isScreenSharing = true);
-          CustomSnackBar.showSuccess(message: "Screen sharing started");
-        }
+        _pip.isScreenSharing.value = true;
+        CustomSnackBar.showSuccess(message: "Screen sharing started");
       } catch (e) {
         debugPrint("[Screen Share Start Error] $e");
-        if (mounted) {
-          setState(() => _isScreenSharing = false);
-          CustomSnackBar.showError(message: "Could not start screen share: $e");
-        }
+        _pip.isScreenSharing.value = false;
+        CustomSnackBar.showError(message: "Could not start screen share: $e");
       }
     } else {
       try {
-        await _engine!.stopScreenCapture();
-        await _engine!.updateChannelMediaOptions(
+        await engine.stopScreenCapture();
+        await engine.updateChannelMediaOptions(
           ChannelMediaOptions(
             publishScreenTrack: false,
             publishScreenCaptureVideo: false,
             publishScreenCaptureAudio: false,
-            publishCameraTrack: _isCameraOn,
+            publishCameraTrack: _pip.isCameraOn.value,
             clientRoleType: ClientRoleType.clientRoleBroadcaster,
           ),
         );
 
-        if (!_isCameraOn) {
-          await _engine!.muteLocalVideoStream(true);
-          await _engine!.enableLocalVideo(false);
+        if (!_pip.isCameraOn.value) {
+          await engine.muteLocalVideoStream(true);
+          await engine.enableLocalVideo(false);
         }
 
-        if (mounted) {
-          setState(() => _isScreenSharing = false);
-          CustomSnackBar.showInfo(message: "Screen sharing stopped");
-        }
+        _pip.isScreenSharing.value = false;
+        CustomSnackBar.showInfo(message: "Screen sharing stopped");
       } catch (e) {
         debugPrint("[Screen Share Stop Error] $e");
-        if (mounted) {
-          setState(() => _isScreenSharing = false);
-        }
+        _pip.isScreenSharing.value = false;
       }
-    }
-  }
-
-  Future<void> _leaveAgora() async {
-    try {
-      if (_isScreenSharing && _engine != null) {
-        await _engine!.stopScreenCapture();
-        _isScreenSharing = false;
-      }
-      if (_engine != null) {
-        await _engine!.leaveChannel();
-        await _engine!.release();
-        _engine = null;
-      }
-    } catch (e) {
-      debugPrint("[Agora Leave Error] $e");
     }
   }
 
   @override
   void dispose() {
-    controller.chatMessages.clear();
-    controller.qaMessages.clear();
-    _leaveAgora();
     _commentsScrollController.dispose();
     _participantPageController.dispose();
     super.dispose();
@@ -569,68 +275,80 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   bool get _hasPinnedStage {
-    if (_isScreenSharing) return true;
+    if (_pip.isScreenSharing.value) return true;
     return !_isUnpinned;
   }
 
   @override
   Widget build(BuildContext context) {
-    final channelName = _tokenData?.channel.isNotEmpty == true
-        ? _tokenData!.channel
-        : widget.webinar.agoraChannel;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _minimizeToPip();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF131314),
+        body: SafeArea(
+          child: Obx(() {
+            final hostUid = _pip.hostRemoteUid.value;
+            final remoteUids = _pip.remoteUids.toList();
+            final ch = _pip.channelName.value.isNotEmpty
+                ? _pip.channelName.value
+                : widget.webinar.agoraChannel;
 
-    // Active participant on top main stage (default: host _remoteUid)
-    final int? activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? _remoteUid);
-    final secondaryRemoteUids = _isLocalPinned
-        ? List<int>.from(_remoteUids)
-        : _remoteUids.where((id) => id != activeTopUid).toList();
+            if (_pinnedRemoteUid != null && !remoteUids.contains(_pinnedRemoteUid)) {
+              _pinnedRemoteUid = null;
+            }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF131314),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildGoogleMeetTopBar(),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: _hasPinnedStage
-                    ? Column(
-                        children: [
-                          // Main Pinned / Presentation Stage
-                          Expanded(
-                            flex: _isMainExpanded ? 10 : 65,
-                            child: _buildMainStageTile(channelName),
-                          ),
+            final int? activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? hostUid);
+            final secondaryRemoteUids = _isLocalPinned
+                ? remoteUids
+                : remoteUids.where((id) => id != activeTopUid).toList();
 
-                          // Participant Row (Max 3 per page, slideable with dots if > 3)
-                          if (!_isMainExpanded) ...[
-                            const SizedBox(height: 10),
-                            Expanded(
-                              flex: 35,
-                              child: _buildParticipantGrid(channelName, secondaryRemoteUids),
-                            ),
-                          ],
-                        ],
-                      )
-                    : _buildUnpinnedGrid(channelName),
-              ),
-            ),
-            _buildGoogleMeetBottomBar(),
-          ],
+            return Column(
+              children: [
+                _buildGoogleMeetTopBar(),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: _hasPinnedStage
+                        ? Column(
+                            children: [
+                              Expanded(
+                                flex: _isMainExpanded ? 10 : 65,
+                                child: _buildMainStageTile(ch, hostUid, activeTopUid),
+                              ),
+                              if (!_isMainExpanded) ...[
+                                const SizedBox(height: 10),
+                                Expanded(
+                                  flex: 35,
+                                  child: _buildParticipantGrid(ch, hostUid, secondaryRemoteUids),
+                                ),
+                              ],
+                            ],
+                          )
+                        : _buildUnpinnedGrid(ch, hostUid, remoteUids),
+                  ),
+                ),
+                _buildGoogleMeetBottomBar(),
+              ],
+            );
+          }),
         ),
       ),
     );
   }
 
-  Widget _buildUnpinnedGrid(String channelName) {
-    if (_remoteUid == null && _isMainExpanded) {
+  Widget _buildUnpinnedGrid(String channelName, int? hostUid, List<int> remoteUids) {
+    if (hostUid == null && _isMainExpanded) {
       return _buildWaitingHostTile();
     }
     final tiles = <Widget>[
-      if (_remoteUid == null) _buildWaitingHostTile(),
-      _buildLocalUserTile(showPinIcon: true),
-      for (final uid in _remoteUids) _buildRemoteParticipantTile(channelName, uid, showPinIcon: true),
+      if (hostUid == null) _buildWaitingHostTile(),
+      _buildLocalUserTile(),
+      for (final uid in remoteUids) _buildRemoteParticipantTile(channelName, uid, hostUid),
     ];
 
     const int perPage = 6;
@@ -699,10 +417,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Widget _buildWaitingHostTile({bool compact = false}) {
-    final speakerName = widget.webinar.speaker.name.isNotEmpty
-        ? widget.webinar.speaker.name
-        : "Speaker";
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
@@ -720,7 +434,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 });
               })
             else ...[
-              // Top-right Pin Button
               Positioned(
                 top: 10,
                 right: 10,
@@ -741,7 +454,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   ),
                 ),
               ),
-              // Bottom-right Fullscreen Expand Button
               Positioned(
                 right: 10,
                 bottom: 10,
@@ -778,7 +490,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     Icon(Icons.mic_off_rounded, color: Colors.white70, size: compact ? 13 : 14),
                     const SizedBox(width: 5),
                     Text(
-                      "$speakerName (Host)",
+                      _hostPillLabel(),
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: compact ? 11.5 : 12,
@@ -796,22 +508,18 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Widget _buildGoogleMeetTopBar() {
-    final speakerName = widget.webinar.speaker.name.isNotEmpty
-        ? widget.webinar.speaker.name
-        : "Speaker";
+    final speakerName = _hostDisplayName();
     final userName = _currentUserName();
+    final isCamOn = _pip.isCameraOn.value;
+    final isSpeakerOn = _pip.isSpeakerPhoneOn.value;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
-          // Back + Meeting Info Pill
           Expanded(
             child: GestureDetector(
-              onTap: () {
-                _leaveAgora();
-                Get.back();
-              },
+              onTap: _minimizeToPip,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
@@ -823,7 +531,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   children: [
                     const Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: Colors.white70),
                     const SizedBox(width: 8),
-                    // Overlapping Mini Avatars
                     SizedBox(
                       width: 34,
                       height: 24,
@@ -878,8 +585,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
           const SizedBox(width: 8),
 
-          // Flip Camera Icon (active when camera is on)
-          if (_isCameraOn) ...[
+          if (isCamOn) ...[
             _buildTopIconButton(
               icon: Icons.cameraswitch_outlined,
               onTap: _switchCamera,
@@ -887,15 +593,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             const SizedBox(width: 6),
           ],
 
-          // Speakerphone Toggle Icon
           _buildTopIconButton(
-            icon: _isSpeakerPhoneOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+            icon: isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
             onTap: _toggleSpeakerPhone,
           ),
 
           const SizedBox(width: 6),
 
-          // Viewer Count Pill
           Obx(() {
             final count = controller.liveViewerCount.value;
             return Container(
@@ -982,27 +686,26 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     return name.isNotEmpty ? "$name (Host)" : "Host";
   }
 
-  String _remoteDisplayName(int uid) {
-    if (uid == _remoteUid) {
+  String _remoteDisplayName(int uid, int? hostUid) {
+    if (uid == hostUid) {
       return _hostPillLabel();
     }
-    final resolved = _remoteUserNames[uid]?.trim() ?? '';
+    final resolved = _pip.remoteUserNames[uid]?.trim() ?? '';
     return resolved.isNotEmpty ? resolved : "Member $uid";
   }
 
-  Widget _buildMainStageTile(String channelName) {
-    final int? activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? _remoteUid);
-    final bool isCustomPinned = _isLocalPinned || (_pinnedRemoteUid != null && _pinnedRemoteUid != _remoteUid);
+  Widget _buildMainStageTile(String channelName, int? hostUid, int? activeTopUid) {
+    final bool isCustomPinned = _isLocalPinned || (_pinnedRemoteUid != null && _pinnedRemoteUid != hostUid);
 
     final bool isTopMuted = _isLocalPinned
-        ? !_isMicOn
-        : (activeTopUid == null || _mutedRemoteAudioUids.contains(activeTopUid));
+        ? !_pip.isMicOn.value
+        : (activeTopUid == null || _pip.mutedRemoteAudioUids.contains(activeTopUid));
 
     final String topLabel = _isLocalPinned
         ? _localDisplayName()
         : (activeTopUid == null)
             ? _hostPillLabel()
-            : _remoteDisplayName(activeTopUid);
+            : _remoteDisplayName(activeTopUid, hostUid);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -1011,9 +714,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _buildMainVideoContent(channelName, activeTopUid),
+            _buildMainVideoContent(channelName, hostUid, activeTopUid),
 
-            // Top-right Pin Button (Tap to choose who to pin; default is Host)
             Positioned(
               top: 10,
               right: 10,
@@ -1035,8 +737,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               ),
             ),
 
-            // Bottom-left Pinned Participant Name Pill with Mic Status
-            if (!_isScreenSharing)
+            if (!_pip.isScreenSharing.value)
               Positioned(
                 left: 10,
                 bottom: 10,
@@ -1068,7 +769,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               ),
 
-            // Bottom-right Fullscreen Expand Button
             Positioned(
               right: 10,
               bottom: 10,
@@ -1095,12 +795,12 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildParticipantGrid(String channelName, List<int> secondaryRemoteUids) {
+  Widget _buildParticipantGrid(String channelName, int? hostUid, List<int> secondaryRemoteUids) {
     final tiles = <Widget>[
-      if (_remoteUid == null && (_isLocalPinned || _isScreenSharing || _pinnedRemoteUid != null))
+      if (hostUid == null && (_isLocalPinned || _pip.isScreenSharing.value || _pinnedRemoteUid != null))
         _buildWaitingHostTile(compact: true),
       if (!_isLocalPinned) _buildLocalUserTile(),
-      for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid),
+      for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid, hostUid),
     ];
 
     if (tiles.isEmpty) {
@@ -1255,9 +955,12 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildLocalUserTile({bool showPinIcon = false}) {
+  Widget _buildLocalUserTile() {
     final avatarUrl = _currentUserAvatar();
     final name = _currentUserName();
+    final engine = _pip.engine;
+    final isCamOn = _pip.isCameraOn.value;
+    final isMicOn = _pip.isMicOn.value;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -1266,17 +969,16 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_isCameraOn && _engine != null)
+            if (isCamOn && engine != null)
               AgoraVideoView(
                 controller: VideoViewController(
-                  rtcEngine: _engine!,
+                  rtcEngine: engine,
                   canvas: const VideoCanvas(uid: 0),
                 ),
               )
             else
               _buildAvatarPlaceholder(name, avatarUrl, const Color(0xFF1A73E8), size: 48),
 
-            // Name & Mic Pill at bottom-left
             Positioned(
               left: 8,
               right: 8,
@@ -1293,9 +995,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                        isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
                         size: 13,
-                        color: _isMicOn ? const Color(0xFF34A853) : Colors.white70,
+                        color: isMicOn ? const Color(0xFF34A853) : Colors.white70,
                       ),
                       const SizedBox(width: 5),
                       Flexible(
@@ -1328,11 +1030,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildRemoteParticipantTile(String channelName, int uid, {bool showPinIcon = false}) {
-    final isMuted = _mutedRemoteAudioUids.contains(uid);
-    final tileLabel = _remoteDisplayName(uid);
-    final avatarName = uid == _remoteUid ? _hostDisplayName() : tileLabel;
-    final avatarPhoto = uid == _remoteUid ? widget.webinar.speaker.photo : "";
+  Widget _buildRemoteParticipantTile(String channelName, int uid, int? hostUid) {
+    final isMuted = _pip.mutedRemoteAudioUids.contains(uid);
+    final tileLabel = _remoteDisplayName(uid, hostUid);
+    final avatarName = uid == hostUid ? _hostDisplayName() : tileLabel;
+    final avatarPhoto = uid == hostUid ? widget.webinar.speaker.photo : "";
+    final engine = _pip.engine;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
@@ -1340,10 +1044,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_engine != null && _activeRemoteVideoUids.contains(uid))
+            if (engine != null && _pip.activeRemoteVideoUids.contains(uid))
               AgoraVideoView(
                 controller: VideoViewController.remote(
-                  rtcEngine: _engine!,
+                  rtcEngine: engine,
                   canvas: VideoCanvas(uid: uid),
                   connection: RtcConnection(channelId: channelName),
                 ),
@@ -1406,89 +1110,105 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          decoration: const BoxDecoration(
-            color: Color(0xFF202124),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.05,
-                  children: [
-                    _buildMoreOptionTile(
-                      icon: _isScreenSharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
-                      label: _isScreenSharing ? "Stop Share" : "Share Screen",
-                      isActive: _isScreenSharing,
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        _toggleScreenShare();
-                      },
-                    ),
-                    _buildMoreOptionTile(
-                      icon: _isSpeakerPhoneOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                      label: _isSpeakerPhoneOn ? "Speaker On" : "Speaker Off",
-                      isActive: _isSpeakerPhoneOn,
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        _toggleSpeakerPhone();
-                      },
-                    ),
-                    _buildMoreOptionTile(
-                      icon: Icons.cameraswitch_rounded,
-                      label: "Flip Camera",
-                      isActive: false,
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        if (_isCameraOn) {
-                          _switchCamera();
-                        } else {
-                          CustomSnackBar.showInfo(message: "Turn on camera first to flip");
-                        }
-                      },
-                    ),
-                    _buildMoreOptionTile(
-                      icon: CupertinoIcons.chat_bubble_2_fill,
-                      label: "In-Call Chat",
-                      isActive: false,
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        _openChatBottomSheet();
-                      },
-                    ),
-                    _buildMoreOptionTile(
-                      icon: Icons.refresh_rounded,
-                      label: "Reconnect",
-                      isActive: false,
-                      onTap: () {
-                        Navigator.pop(sheetCtx);
-                        _initAgoraAndJoin();
-                      },
-                    ),
-                  ],
-                ),
-              ],
+        return Obx(() {
+          final isSharing = _pip.isScreenSharing.value;
+          final isSpeakerOn = _pip.isSpeakerPhoneOn.value;
+          final isCamOn = _pip.isCameraOn.value;
+          return Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            decoration: const BoxDecoration(
+              color: Color(0xFF202124),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
-          ),
-        );
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.05,
+                    children: [
+                      _buildMoreOptionTile(
+                        icon: isSharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
+                        label: isSharing ? "Stop Share" : "Share Screen",
+                        isActive: isSharing,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _toggleScreenShare();
+                        },
+                      ),
+                      _buildMoreOptionTile(
+                        icon: isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                        label: isSpeakerOn ? "Speaker On" : "Speaker Off",
+                        isActive: isSpeakerOn,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _toggleSpeakerPhone();
+                        },
+                      ),
+                      _buildMoreOptionTile(
+                        icon: Icons.cameraswitch_rounded,
+                        label: "Flip Camera",
+                        isActive: false,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          if (isCamOn) {
+                            _switchCamera();
+                          } else {
+                            CustomSnackBar.showInfo(message: "Turn on camera first to flip");
+                          }
+                        },
+                      ),
+                      _buildMoreOptionTile(
+                        icon: CupertinoIcons.chat_bubble_2_fill,
+                        label: "In-Call Chat",
+                        isActive: false,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _openChatBottomSheet();
+                        },
+                      ),
+                      _buildMoreOptionTile(
+                        icon: Icons.picture_in_picture_alt_rounded,
+                        label: "Minimize (PiP)",
+                        isActive: false,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _minimizeToPip();
+                        },
+                      ),
+                      _buildMoreOptionTile(
+                        icon: Icons.refresh_rounded,
+                        label: "Reconnect",
+                        isActive: false,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _pip.endSession(silent: true).then((_) {
+                            _pip.startOrAttachSession(widget.webinar);
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        });
       },
     );
   }
@@ -1528,6 +1248,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Widget _buildGoogleMeetBottomBar() {
+    final isCamOn = _pip.isCameraOn.value;
+    final isMicOn = _pip.isMicOn.value;
+    final isSharing = _pip.isScreenSharing.value;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Container(
@@ -1539,23 +1263,18 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // 1. Camera Toggle (Google Meet pink/red pill when OFF)
             _buildMeetPillButton(
-              icon: _isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
-              isOff: !_isCameraOn,
-              isActive: _isCameraOn,
+              icon: isCamOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+              isOff: !isCamOn,
+              isActive: isCamOn,
               onTap: _toggleCamera,
             ),
-
-            // 2. Mic Toggle (Google Meet pink/red pill when OFF)
             _buildMeetPillButton(
-              icon: _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-              isOff: !_isMicOn,
-              isActive: _isMicOn,
+              icon: isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+              isOff: !isMicOn,
+              isActive: isMicOn,
               onTap: _toggleMic,
             ),
-
-            // 3. Live Chat Circle Button with badge
             Obx(() {
               final count = controller.chatMessages.length;
               return Stack(
@@ -1588,23 +1307,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ],
               );
             }),
-
-            // 4. 3-Dots More Options Button (Screen Share, Speaker, Flip Camera, etc.)
             _buildMeetCircleButton(
               icon: Icons.more_vert_rounded,
-              isActive: _isScreenSharing,
+              isActive: isSharing,
               activeColor: const Color(0xFF8AB4F8),
               activeIconColor: const Color(0xFF0F172A),
               onTap: _openMoreOptionsSheet,
             ),
-
-            // 5. End / Leave Call Pill
             GestureDetector(
-              onTap: () {
-                _leaveAgora();
-                Get.back();
-                CustomSnackBar.showInfo(message: "Left live webinar");
-              },
+              onTap: _endCallAndExit,
               child: Container(
                 width: 60,
                 height: 46,
@@ -1698,7 +1409,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                // Header
                 Obx(() {
                   final chatCount = controller.chatMessages.length;
                   return Padding(
@@ -1752,8 +1462,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   );
                 }),
                 const Divider(height: 1, color: Colors.white12),
-
-                // Messages
                 Expanded(
                   child: RefreshIndicator(
                     color: const Color(0xFF8AB4F8),
@@ -1808,8 +1516,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     }),
                   ),
                 ),
-
-                // Input Bar
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: const BoxDecoration(
@@ -1886,10 +1592,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   void _openPinParticipantSheet() {
-    final speakerName = widget.webinar.speaker.name.isNotEmpty
-        ? widget.webinar.speaker.name
-        : "Speaker";
-    final activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? _remoteUid);
+    final hostUid = _pip.hostRemoteUid.value;
+    final remoteUids = _pip.remoteUids.toList();
+    final speakerName = _hostDisplayName();
+    final activeTopUid = _isLocalPinned ? null : (_pinnedRemoteUid ?? hostUid);
 
     showModalBottomSheet(
       context: context,
@@ -1936,7 +1642,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   child: ListView(
                     shrinkWrap: true,
                     children: [
-                      // Unpin (Show all in Grid)
                       _buildPinOptionTile(
                         title: "Unpin (Grid View)",
                         isSelected: !_hasPinnedStage,
@@ -1949,11 +1654,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                           });
                         },
                       ),
-                      // Default Host option (only if host has joined)
-                      if (_remoteUid != null)
+                      if (hostUid != null)
                         _buildPinOptionTile(
                           title: "$speakerName (Host • Default)",
-                          isSelected: _hasPinnedStage && !_isLocalPinned && (_pinnedRemoteUid == null || _pinnedRemoteUid == _remoteUid),
+                          isSelected: _hasPinnedStage && !_isLocalPinned && (_pinnedRemoteUid == null || _pinnedRemoteUid == hostUid),
                           onTap: () {
                             Navigator.pop(sheetCtx);
                             setState(() {
@@ -1963,7 +1667,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                             });
                           },
                         ),
-                      // Local user ("You") option
                       _buildPinOptionTile(
                         title: _localDisplayName(),
                         isSelected: _hasPinnedStage && _isLocalPinned,
@@ -1976,10 +1679,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                           });
                         },
                       ),
-                      // Other remote participants
-                      for (final uid in _remoteUids.where((id) => id != _remoteUid))
+                      for (final uid in remoteUids.where((id) => id != hostUid))
                         _buildPinOptionTile(
-                          title: _remoteDisplayName(uid),
+                          title: _remoteDisplayName(uid, hostUid),
                           isSelected: _hasPinnedStage && !_isLocalPinned && activeTopUid == uid,
                           onTap: () {
                             Navigator.pop(sheetCtx);
@@ -2028,15 +1730,16 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildMainVideoContent(String channelName, int? activeTopUid) {
-    if (_isScreenSharing) {
+  Widget _buildMainVideoContent(String channelName, int? hostUid, int? activeTopUid) {
+    final engine = _pip.engine;
+    if (_pip.isScreenSharing.value) {
       return _buildScreenSharingLocalBanner();
     }
     if (_isLocalPinned) {
-      if (_isCameraOn && _engine != null) {
+      if (_pip.isCameraOn.value && engine != null) {
         return AgoraVideoView(
           controller: VideoViewController(
-            rtcEngine: _engine!,
+            rtcEngine: engine,
             canvas: const VideoCanvas(uid: 0),
           ),
         );
@@ -2048,21 +1751,20 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         size: 76,
       );
     }
-    if (_engine != null && activeTopUid != null) {
-      if (_activeRemoteVideoUids.contains(activeTopUid)) {
+    if (engine != null && activeTopUid != null) {
+      if (_pip.activeRemoteVideoUids.contains(activeTopUid)) {
         return AgoraVideoView(
           controller: VideoViewController.remote(
-            rtcEngine: _engine!,
+            rtcEngine: engine,
             canvas: VideoCanvas(uid: activeTopUid),
             connection: RtcConnection(channelId: channelName),
           ),
         );
       }
-      final speakerName = widget.webinar.speaker.name.isNotEmpty
-          ? widget.webinar.speaker.name
-          : "Speaker";
-      final displayName = activeTopUid == _remoteUid ? speakerName : "Member $activeTopUid";
-      final displayPhoto = activeTopUid == _remoteUid ? widget.webinar.speaker.photo : "";
+      final displayName = activeTopUid == hostUid
+          ? _hostDisplayName()
+          : _remoteDisplayName(activeTopUid, hostUid);
+      final displayPhoto = activeTopUid == hostUid ? widget.webinar.speaker.photo : "";
       return _buildAvatarPlaceholder(
         displayName,
         displayPhoto,
@@ -2094,10 +1796,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_isJoiningAgora) ...[
+                if (_pip.isJoining.value) ...[
                   const CupertinoActivityIndicator(color: Colors.white, radius: 13),
                   const SizedBox(height: 12),
-                ] else if (_joinTokenFailed) ...[
+                ] else if (_pip.joinTokenFailed.value) ...[
                   const Icon(Icons.info_outline_rounded, color: Color(0xFFFBBF24), size: 30),
                   const SizedBox(height: 10),
                 ] else ...[
@@ -2105,14 +1807,14 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   const SizedBox(height: 10),
                 ],
                 Text(
-                  _streamStatusText,
+                  _pip.streamStatusText.value,
                   style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
                   textAlign: TextAlign.center,
                 ),
-                if (_joinTokenFailed) ...[
+                if (_pip.joinTokenFailed.value) ...[
                   const SizedBox(height: 12),
                   GestureDetector(
-                    onTap: _initAgoraAndJoin,
+                    onTap: () => _pip.startOrAttachSession(widget.webinar),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(

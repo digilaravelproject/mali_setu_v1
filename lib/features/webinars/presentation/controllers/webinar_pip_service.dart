@@ -1,0 +1,510 @@
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../../data/models/agora_token_model.dart';
+import '../../data/models/webinar_model.dart';
+import '../pages/webinar_live_screen.dart';
+import 'webinars_controller.dart';
+
+/// Holds the active Agora live webinar session and renders a draggable
+/// Google Meet-style floating in-app PiP window when the user navigates back
+/// without ending the call.
+class WebinarPipService extends GetxService {
+  static WebinarPipService get to =>
+      Get.isRegistered<WebinarPipService>()
+          ? Get.find<WebinarPipService>()
+          : Get.put(WebinarPipService(), permanent: true);
+
+  final Rx<Webinar?> activeWebinar = Rx<Webinar?>(null);
+  RtcEngine? engine;
+  AgoraJoinTokenData? tokenData;
+
+  final RxBool isJoining = false.obs;
+  final RxBool isJoined = false.obs;
+  final RxBool joinTokenFailed = false.obs;
+  final RxnInt hostRemoteUid = RxnInt();
+  final RxList<int> remoteUids = <int>[].obs;
+  final RxSet<int> mutedRemoteAudioUids = <int>{}.obs;
+  final RxSet<int> activeRemoteVideoUids = <int>{}.obs;
+  final RxMap<int, String> remoteUserNames = <int, String>{}.obs;
+
+  final RxBool isMicOn = false.obs;
+  final RxBool isCameraOn = false.obs;
+  final RxBool isFrontCamera = true.obs;
+  final RxBool isScreenSharing = false.obs;
+  final RxBool isSpeakerPhoneOn = true.obs;
+  final RxString streamStatusText = "Connecting to live session...".obs;
+  final RxString channelName = "".obs;
+
+  final RxBool isInPipMode = false.obs;
+  final Rx<Offset> pipOffset = const Offset(16, 90).obs;
+  OverlayEntry? _pipOverlayEntry;
+
+  bool isSessionActiveFor(int webinarId) {
+    return activeWebinar.value?.id == webinarId && engine != null;
+  }
+
+  /// Starts or reuses an Agora session for [webinar].
+  Future<void> startOrAttachSession(Webinar webinar) async {
+    if (isSessionActiveFor(webinar.id)) {
+      exitPipMode();
+      activeWebinar.value = webinar;
+      return;
+    }
+
+    // End any previous webinar session before starting a new one
+    if (engine != null) {
+      await endSession(silent: true);
+    }
+
+    activeWebinar.value = webinar;
+    isJoining.value = true;
+    isJoined.value = false;
+    joinTokenFailed.value = false;
+    hostRemoteUid.value = null;
+    remoteUids.clear();
+    mutedRemoteAudioUids.clear();
+    activeRemoteVideoUids.clear();
+    remoteUserNames.clear();
+    isMicOn.value = false;
+    isCameraOn.value = false;
+    isScreenSharing.value = false;
+    streamStatusText.value = "Fetching live stream access...";
+
+    final controller = Get.find<WebinarsController>();
+    controller.isMicOn.value = false;
+    controller.isCameraOn.value = false;
+
+    try {
+      final fetchedToken = await controller.getWebinarJoinToken(webinar.id);
+
+      if (fetchedToken == null ||
+          (fetchedToken.token.isEmpty && fetchedToken.appId.isEmpty)) {
+        isJoining.value = false;
+        joinTokenFailed.value = true;
+        streamStatusText.value = fetchedToken?.message.isNotEmpty == true
+            ? fetchedToken!.message
+            : "Webinar meeting has not started yet or access is restricted.";
+        return;
+      }
+
+      tokenData = fetchedToken;
+      final appId = fetchedToken.appId;
+      if (appId.isEmpty) {
+        isJoining.value = false;
+        joinTokenFailed.value = true;
+        streamStatusText.value = "Agora App ID is missing from server response.";
+        return;
+      }
+
+      final ch = fetchedToken.channel.isNotEmpty
+          ? fetchedToken.channel
+          : webinar.agoraChannel;
+      channelName.value = ch;
+      streamStatusText.value = "Joining channel: $ch...";
+
+      engine = createAgoraRtcEngine();
+      await engine!.initialize(RtcEngineContext(
+        appId: appId,
+        channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+      ));
+
+      engine!.registerEventHandler(
+        RtcEngineEventHandler(
+          onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
+            isJoined.value = true;
+            isJoining.value = false;
+            if (hostRemoteUid.value == null) {
+              streamStatusText.value = "Waiting for host to join...";
+            }
+          },
+          onConnectionStateChanged: (RtcConnection connection,
+              ConnectionStateType state, ConnectionChangedReasonType reason) {
+            if (state == ConnectionStateType.connectionStateConnected) {
+              isJoined.value = true;
+              isJoining.value = false;
+              if (hostRemoteUid.value == null) {
+                streamStatusText.value = "Waiting for host to join...";
+              }
+            } else if (state == ConnectionStateType.connectionStateFailed) {
+              isJoining.value = false;
+              joinTokenFailed.value = true;
+              streamStatusText.value = "Connection failed: ${reason.name}";
+            }
+          },
+          onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
+            if (!remoteUids.contains(remoteUid)) {
+              remoteUids.add(remoteUid);
+            }
+            final account = remoteUserNames[remoteUid]?.toLowerCase() ?? '';
+            if (account.startsWith('host-')) {
+              hostRemoteUid.value = remoteUid;
+            }
+            isJoined.value = true;
+            isJoining.value = false;
+            streamStatusText.value = "Live";
+          },
+          onUserInfoUpdated: (int uid, UserInfo info) {
+            final account = info.userAccount?.trim() ?? '';
+            if (account.isNotEmpty) {
+              remoteUserNames[uid] = account;
+              if (account.toLowerCase().startsWith('host-')) {
+                hostRemoteUid.value = uid;
+              }
+            }
+          },
+          onUserOffline: (RtcConnection connection, int remoteUid,
+              UserOfflineReasonType reason) {
+            remoteUids.remove(remoteUid);
+            remoteUserNames.remove(remoteUid);
+            mutedRemoteAudioUids.remove(remoteUid);
+            activeRemoteVideoUids.remove(remoteUid);
+            if (hostRemoteUid.value == remoteUid) {
+              hostRemoteUid.value = null;
+              streamStatusText.value = "Speaker paused or ended the stream.";
+            }
+          },
+          onUserMuteAudio: (RtcConnection connection, int remoteUid, bool muted) {
+            if (muted) {
+              mutedRemoteAudioUids.add(remoteUid);
+            } else {
+              mutedRemoteAudioUids.remove(remoteUid);
+            }
+          },
+          onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
+            if (muted) {
+              activeRemoteVideoUids.remove(remoteUid);
+            } else {
+              activeRemoteVideoUids.add(remoteUid);
+            }
+          },
+          onRemoteVideoStateChanged: (RtcConnection connection, int remoteUid,
+              RemoteVideoState state, RemoteVideoStateReason reason, int elapsed) {
+            if (state == RemoteVideoState.remoteVideoStateDecoding ||
+                state == RemoteVideoState.remoteVideoStateStarting) {
+              activeRemoteVideoUids.add(remoteUid);
+            } else if (state == RemoteVideoState.remoteVideoStateStopped ||
+                state == RemoteVideoState.remoteVideoStateFrozen ||
+                state == RemoteVideoState.remoteVideoStateFailed) {
+              activeRemoteVideoUids.remove(remoteUid);
+            }
+          },
+          onTokenPrivilegeWillExpire: (RtcConnection connection, String token) async {
+            final active = activeWebinar.value;
+            if (active == null) return;
+            final refreshed = await controller.getWebinarJoinToken(active.id);
+            if (refreshed != null && refreshed.token.isNotEmpty) {
+              await engine?.renewToken(refreshed.token);
+            }
+          },
+          onLocalVideoStateChanged: (VideoSourceType source,
+              LocalVideoStreamState state, LocalVideoStreamReason reason) {
+            if (source == VideoSourceType.videoSourceScreen) {
+              if (state == LocalVideoStreamState.localVideoStreamStateStopped ||
+                  state == LocalVideoStreamState.localVideoStreamStateFailed) {
+                isScreenSharing.value = false;
+              }
+            }
+          },
+          onError: (ErrorCodeType err, String msg) {
+            debugPrint("[Agora Error] $err - $msg");
+          },
+        ),
+      );
+
+      await engine!.enableVideo();
+      await engine!.enableLocalVideo(false);
+      await engine!.enableAudio();
+      await engine!.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+      try {
+        await engine!.setDefaultAudioRouteToSpeakerphone(isSpeakerPhoneOn.value);
+      } catch (e) {
+        debugPrint("[Agora Audio Route Error] $e");
+      }
+
+      await engine!.muteLocalAudioStream(true);
+      await engine!.muteLocalVideoStream(true);
+
+      const channelMediaOptions = ChannelMediaOptions(
+        channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+        clientRoleType: ClientRoleType.clientRoleBroadcaster,
+        publishCameraTrack: false,
+        publishMicrophoneTrack: false,
+        autoSubscribeAudio: true,
+        autoSubscribeVideo: true,
+      );
+
+      if (fetchedToken.userAccount.isNotEmpty &&
+          int.tryParse(fetchedToken.userAccount) == null) {
+        await engine!.joinChannelWithUserAccount(
+          token: fetchedToken.token,
+          channelId: ch,
+          userAccount: fetchedToken.userAccount,
+          options: channelMediaOptions,
+        );
+      } else {
+        await engine!.joinChannel(
+          token: fetchedToken.token,
+          channelId: ch,
+          uid: fetchedToken.uid,
+          options: channelMediaOptions,
+        );
+      }
+
+      Future.delayed(const Duration(seconds: 12), () {
+        if (!isJoined.value && isJoining.value) {
+          isJoining.value = false;
+          joinTokenFailed.value = true;
+          streamStatusText.value =
+              "Connecting took too long. Host may still be preparing the live stream.";
+        }
+      });
+    } catch (e) {
+      debugPrint("[Agora Init Error] $e");
+      isJoining.value = false;
+      joinTokenFailed.value = true;
+      streamStatusText.value = "Failed to connect to live stream: $e";
+    }
+  }
+
+  /// Minimizes the live session into a draggable floating PiP card.
+  void enterPipMode() {
+    if (engine == null || activeWebinar.value == null) return;
+    if (isInPipMode.value && _pipOverlayEntry != null) return;
+
+    final overlay = Get.key.currentState?.overlay;
+    if (overlay == null) return;
+
+    isInPipMode.value = true;
+    _pipOverlayEntry = OverlayEntry(
+      builder: (ctx) => _FloatingWebinarPip(service: this),
+    );
+    overlay.insert(_pipOverlayEntry!);
+  }
+
+  /// Removes the floating PiP card without ending the Agora session.
+  void exitPipMode() {
+    _pipOverlayEntry?.remove();
+    _pipOverlayEntry = null;
+    isInPipMode.value = false;
+  }
+
+  /// Re-opens the full WebinarLiveScreen from the floating PiP card.
+  void restoreFromPip() {
+    final webinar = activeWebinar.value;
+    exitPipMode();
+    if (webinar != null) {
+      Get.to(
+        () => WebinarLiveScreen(webinar: webinar),
+        transition: Transition.fadeIn,
+      );
+    }
+  }
+
+  /// Leaves the Agora channel, releases resources, and removes PiP if active.
+  Future<void> endSession({bool silent = false}) async {
+    exitPipMode();
+    try {
+      if (isScreenSharing.value && engine != null) {
+        await engine!.stopScreenCapture();
+        isScreenSharing.value = false;
+      }
+      if (engine != null) {
+        await engine!.leaveChannel();
+        await engine!.release();
+        engine = null;
+      }
+    } catch (e) {
+      debugPrint("[Agora Leave Error] $e");
+    }
+    activeWebinar.value = null;
+    isJoined.value = false;
+    isJoining.value = false;
+    hostRemoteUid.value = null;
+    remoteUids.clear();
+    activeRemoteVideoUids.clear();
+    mutedRemoteAudioUids.clear();
+    remoteUserNames.clear();
+  }
+}
+
+class _FloatingWebinarPip extends StatelessWidget {
+  final WebinarPipService service;
+
+  const _FloatingWebinarPip({required this.service});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    const double pipWidth = 136;
+    const double pipHeight = 192;
+
+    return Obx(() {
+      final webinar = service.activeWebinar.value;
+      if (webinar == null || !service.isInPipMode.value) {
+        return const SizedBox.shrink();
+      }
+
+      final offset = service.pipOffset.value;
+      final hostUid = service.hostRemoteUid.value;
+      final hasHostVideo =
+          hostUid != null && service.activeRemoteVideoUids.contains(hostUid);
+      final hasLocalVideo = service.isCameraOn.value && service.engine != null;
+
+      return Positioned(
+        left: offset.dx.clamp(8.0, size.width - pipWidth - 8.0),
+        top: offset.dy.clamp(40.0, size.height - pipHeight - 24.0),
+        child: Material(
+          color: Colors.transparent,
+          child: GestureDetector(
+            onPanUpdate: (details) {
+              final next = service.pipOffset.value + details.delta;
+              service.pipOffset.value = Offset(
+                next.dx.clamp(8.0, size.width - pipWidth - 8.0),
+                next.dy.clamp(40.0, size.height - pipHeight - 24.0),
+              );
+            },
+            onTap: service.restoreFromPip,
+            child: Container(
+              width: pipWidth,
+              height: pipHeight,
+              decoration: BoxDecoration(
+                color: const Color(0xFF202124),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white24, width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (hasHostVideo && service.engine != null)
+                      AgoraVideoView(
+                        controller: VideoViewController.remote(
+                          rtcEngine: service.engine!,
+                          canvas: VideoCanvas(uid: hostUid),
+                          connection: RtcConnection(channelId: service.channelName.value),
+                        ),
+                      )
+                    else if (hasLocalVideo)
+                      AgoraVideoView(
+                        controller: VideoViewController(
+                          rtcEngine: service.engine!,
+                          canvas: const VideoCanvas(uid: 0),
+                        ),
+                      )
+                    else if (hostUid != null)
+                      Center(
+                        child: CircleAvatar(
+                          radius: 26,
+                          backgroundColor: const Color(0xFF8E24AA),
+                          child: Text(
+                            (webinar.speaker.name.isNotEmpty
+                                    ? webinar.speaker.name[0]
+                                    : "H")
+                                .toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CachedNetworkImage(
+                            imageUrl: webinar.videoThumbnailUrl,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => const Center(
+                              child: Icon(Icons.live_tv_rounded, color: Colors.white38, size: 32),
+                            ),
+                          ),
+                          Container(color: Colors.black.withValues(alpha: 0.45)),
+                        ],
+                      ),
+
+                    // Top-left LIVE pill
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEA4335),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          "LIVE",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Top-right Close / End Call button
+                    Positioned(
+                      top: 5,
+                      right: 5,
+                      child: GestureDetector(
+                        onTap: () => service.endSession(),
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close_rounded, color: Colors.white, size: 14),
+                        ),
+                      ),
+                    ),
+
+                    // Bottom label
+                    Positioned(
+                      left: 6,
+                      right: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          webinar.speaker.name.isNotEmpty
+                              ? "${webinar.speaker.name} (Host)"
+                              : webinar.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
