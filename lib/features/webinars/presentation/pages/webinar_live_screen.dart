@@ -1404,6 +1404,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   void _openChatBottomSheet() {
+    controller.fetchWebinarComments(widget.webinar.id, isRefresh: true);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
