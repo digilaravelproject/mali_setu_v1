@@ -34,6 +34,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   int? _remoteUid; // Primary / Pinned Speaker UID
   final List<int> _remoteUids = [];
   final Set<int> _mutedRemoteAudioUids = {};
+  final Set<int> _activeRemoteVideoUids = {};
   bool _isMicOn = false;
   bool _isCameraOn = false;
   bool _isFrontCamera = true;
@@ -169,6 +170,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               setState(() {
                 _remoteUids.remove(remoteUid);
                 _mutedRemoteAudioUids.remove(remoteUid);
+                _activeRemoteVideoUids.remove(remoteUid);
                 if (_remoteUid == remoteUid) {
                   _remoteUid = _remoteUids.isNotEmpty ? _remoteUids.first : null;
                   if (_remoteUid == null) {
@@ -185,6 +187,31 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   _mutedRemoteAudioUids.add(remoteUid);
                 } else {
                   _mutedRemoteAudioUids.remove(remoteUid);
+                }
+              });
+            }
+          },
+          onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
+            if (mounted) {
+              setState(() {
+                if (muted) {
+                  _activeRemoteVideoUids.remove(remoteUid);
+                } else {
+                  _activeRemoteVideoUids.add(remoteUid);
+                }
+              });
+            }
+          },
+          onRemoteVideoStateChanged: (RtcConnection connection, int remoteUid, RemoteVideoState state, RemoteVideoStateReason reason, int elapsed) {
+            if (mounted) {
+              setState(() {
+                if (state == RemoteVideoState.remoteVideoStateDecoding ||
+                    state == RemoteVideoState.remoteVideoStateStarting) {
+                  _activeRemoteVideoUids.add(remoteUid);
+                } else if (state == RemoteVideoState.remoteVideoStateStopped ||
+                    state == RemoteVideoState.remoteVideoStateFrozen ||
+                    state == RemoteVideoState.remoteVideoStateFailed) {
+                  _activeRemoteVideoUids.remove(remoteUid);
                 }
               });
             }
@@ -851,10 +878,45 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
+  Widget _buildAvatarPlaceholder(String name, String imageUrl, Color fallbackBg, {double size = 64}) {
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : "U";
+    return Container(
+      color: const Color(0xFF28292C),
+      child: Center(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: fallbackBg,
+            shape: BoxShape.circle,
+          ),
+          child: ClipOval(
+            child: imageUrl.isNotEmpty
+                ? CachedNetworkImage(
+                    imageUrl: imageUrl,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => Center(
+                      child: Text(
+                        initial,
+                        style: TextStyle(color: Colors.white, fontSize: size * 0.38, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: Text(
+                      initial,
+                      style: TextStyle(color: Colors.white, fontSize: size * 0.38, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLocalUserTile() {
     final avatarUrl = _currentUserAvatar();
     final name = _currentUserName();
-    final initial = name.isNotEmpty ? name[0].toUpperCase() : "Y";
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -871,29 +933,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               )
             else
-              Center(
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF1A73E8),
-                    shape: BoxShape.circle,
-                  ),
-                  child: ClipOval(
-                    child: avatarUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: avatarUrl,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, __, ___) => Center(
-                              child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
-                            ),
-                          )
-                        : Center(
-                            child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
-                          ),
-                  ),
-                ),
-              ),
+              _buildAvatarPlaceholder(name, avatarUrl, const Color(0xFF1A73E8)),
 
             // Name & Mic Pill at bottom-left
             Positioned(
@@ -946,14 +986,16 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (_engine != null)
+              if (_engine != null && _activeRemoteVideoUids.contains(uid))
                 AgoraVideoView(
                   controller: VideoViewController.remote(
                     rtcEngine: _engine!,
                     canvas: VideoCanvas(uid: uid),
                     connection: RtcConnection(channelId: channelName),
                   ),
-                ),
+                )
+              else
+                _buildAvatarPlaceholder("Member $uid", "", const Color(0xFF8E24AA)),
               Positioned(
                 left: 8,
                 bottom: 8,
@@ -1480,12 +1522,23 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       return _buildScreenSharingLocalBanner();
     }
     if (_engine != null && _remoteUid != null) {
-      return AgoraVideoView(
-        controller: VideoViewController.remote(
-          rtcEngine: _engine!,
-          canvas: VideoCanvas(uid: _remoteUid!),
-          connection: RtcConnection(channelId: channelName),
-        ),
+      if (_activeRemoteVideoUids.contains(_remoteUid)) {
+        return AgoraVideoView(
+          controller: VideoViewController.remote(
+            rtcEngine: _engine!,
+            canvas: VideoCanvas(uid: _remoteUid!),
+            connection: RtcConnection(channelId: channelName),
+          ),
+        );
+      }
+      final speakerName = widget.webinar.speaker.name.isNotEmpty
+          ? widget.webinar.speaker.name
+          : "Speaker";
+      return _buildAvatarPlaceholder(
+        speakerName,
+        widget.webinar.speaker.photo,
+        const Color(0xFF8E24AA),
+        size: 76,
       );
     }
     return Stack(
