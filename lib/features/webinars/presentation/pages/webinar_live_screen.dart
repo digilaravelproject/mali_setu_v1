@@ -611,6 +611,9 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Widget _buildUnpinnedGrid(String channelName) {
+    if (_remoteUid == null && _isMainExpanded) {
+      return _buildWaitingHostTile();
+    }
     final tiles = <Widget>[
       if (_remoteUid == null) _buildWaitingHostTile(),
       _buildLocalUserTile(showPinIcon: true),
@@ -695,6 +698,27 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           fit: StackFit.expand,
           children: [
             _buildMainVideoContent("", null),
+            // Top-right Pin Button
+            Positioned(
+              top: 10,
+              right: 10,
+              child: GestureDetector(
+                onTap: _openPinParticipantSheet,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.push_pin_rounded,
+                    size: 17,
+                    color: Color(0xFF1F1F1F),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               left: 10,
               bottom: 10,
@@ -714,6 +738,27 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                       style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
                     ),
                   ],
+                ),
+              ),
+            ),
+            // Bottom-right Fullscreen Expand Button
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: GestureDetector(
+                onTap: () => setState(() => _isMainExpanded = !_isMainExpanded),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _isMainExpanded ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                    size: 20,
+                    color: const Color(0xFF1F1F1F),
+                  ),
                 ),
               ),
             ),
