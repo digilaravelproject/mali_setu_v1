@@ -625,13 +625,6 @@ class _FloatingWebinarPip extends StatelessWidget {
                       connection: RtcConnection(channelId: service.channelName.value),
                     ),
                   )
-                else if (hasLocalVideo)
-                  AgoraVideoView(
-                    controller: VideoViewController(
-                      rtcEngine: service.engine!,
-                      canvas: const VideoCanvas(uid: 0),
-                    ),
-                  )
                 else
                   Center(
                     child: CircleAvatar(
@@ -650,6 +643,16 @@ class _FloatingWebinarPip extends StatelessWidget {
                       ),
                     ),
                   ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: _buildMiniLocalPipPreview(
+                    service: service,
+                    hasLocalVideo: hasLocalVideo,
+                    width: 42,
+                    height: 56,
+                  ),
+                ),
               ],
             ),
           ),
@@ -698,13 +701,6 @@ class _FloatingWebinarPip extends StatelessWidget {
                           connection: RtcConnection(channelId: service.channelName.value),
                         ),
                       )
-                    else if (hasLocalVideo)
-                      AgoraVideoView(
-                        controller: VideoViewController(
-                          rtcEngine: service.engine!,
-                          canvas: const VideoCanvas(uid: 0),
-                        ),
-                      )
                     else if (hostUid != null)
                       Center(
                         child: CircleAvatar(
@@ -737,6 +733,18 @@ class _FloatingWebinarPip extends StatelessWidget {
                           Container(color: Colors.black.withValues(alpha: 0.45)),
                         ],
                       ),
+
+                    // Mini self-view in corner
+                    Positioned(
+                      right: 6,
+                      bottom: 30,
+                      child: _buildMiniLocalPipPreview(
+                        service: service,
+                        hasLocalVideo: hasLocalVideo,
+                        width: 38,
+                        height: 50,
+                      ),
+                    ),
 
                     // Top-left LIVE pill
                     Positioned(
@@ -810,5 +818,53 @@ class _FloatingWebinarPip extends StatelessWidget {
         ),
       );
     });
+  }
+
+  Widget _buildMiniLocalPipPreview({
+    required WebinarPipService service,
+    required bool hasLocalVideo,
+    required double width,
+    required double height,
+  }) {
+    const initial = 'Y';
+
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF28292C),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white30, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasLocalVideo
+          ? AgoraVideoView(
+              controller: VideoViewController(
+                rtcEngine: service.engine!,
+                canvas: const VideoCanvas(uid: 0),
+              ),
+            )
+          : Center(
+              child: CircleAvatar(
+                radius: width * 0.28,
+                backgroundColor: const Color(0xFF1A73E8),
+                child: Text(
+                  initial,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: width * 0.24,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+    );
   }
 }

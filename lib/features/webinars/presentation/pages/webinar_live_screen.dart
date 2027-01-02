@@ -416,7 +416,50 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 (1 + remoteUids.length) > 4 && !_isLocalPinned;
 
             if (_pip.isInSystemPipMode.value) {
-              return _buildMainStageTile(ch, hostUid, activeTopUid);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildMainStageTile(ch, hostUid, activeTopUid),
+                  if (!_isLocalPinned)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        width: 42,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF28292C),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white30, width: 1),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: _pip.isCameraOn.value && _pip.engine != null
+                            ? AgoraVideoView(
+                                controller: VideoViewController(
+                                  rtcEngine: _pip.engine!,
+                                  canvas: const VideoCanvas(uid: 0),
+                                ),
+                              )
+                            : Center(
+                                child: CircleAvatar(
+                                  radius: 11,
+                                  backgroundColor: const Color(0xFF1A73E8),
+                                  child: Text(
+                                    _currentUserName().isNotEmpty
+                                        ? _currentUserName()[0].toUpperCase()
+                                        : 'Y',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                ],
+              );
             }
 
             return Column(
