@@ -70,6 +70,17 @@ class WebinarPipService extends GetxService {
         if (call.method == 'onPipChanged') {
           final inPip = call.arguments == true;
           isInSystemPipMode.value = inPip;
+          if (!inPip && isInPipMode.value && activeWebinar.value != null) {
+            Future.delayed(const Duration(milliseconds: 120), () {
+              if (WidgetsBinding.instance.lifecycleState ==
+                      AppLifecycleState.resumed &&
+                  !isInSystemPipMode.value &&
+                  isInPipMode.value &&
+                  activeWebinar.value != null) {
+                restoreFromPip();
+              }
+            });
+          }
         }
       });
     }
@@ -611,6 +622,14 @@ class _FloatingWebinarPip extends StatelessWidget {
       final hasLocalVideo = service.isCameraOn.value && service.engine != null;
 
       if (service.isInSystemPipMode.value) {
+        final hostLabel = webinar.speaker.name.isNotEmpty
+            ? "${webinar.speaker.name} (Host)"
+            : (webinar.hostName.isNotEmpty
+                ? "${webinar.hostName} (Host)"
+                : webinar.title);
+        final isHostMuted = hostUid == null ||
+            service.mutedRemoteAudioUids.contains(hostUid);
+
         return Positioned.fill(
           child: Material(
             color: const Color(0xFF131314),
@@ -625,7 +644,7 @@ class _FloatingWebinarPip extends StatelessWidget {
                       connection: RtcConnection(channelId: service.channelName.value),
                     ),
                   )
-                else
+                else if (hostUid != null)
                   Center(
                     child: CircleAvatar(
                       radius: 28,
@@ -642,7 +661,88 @@ class _FloatingWebinarPip extends StatelessWidget {
                         ),
                       ),
                     ),
+                  )
+                else
+                  Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CachedNetworkImage(
+                        imageUrl: webinar.videoThumbnailUrl,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => const ColoredBox(
+                          color: Color(0xFF131314),
+                        ),
+                      ),
+                      Container(color: Colors.black.withValues(alpha: 0.48)),
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(
+                              Icons.live_tv_rounded,
+                              color: Colors.white70,
+                              size: 24,
+                            ),
+                            SizedBox(height: 6),
+                            Text(
+                              "Waiting for host to join...",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
+                Positioned(
+                  left: 8,
+                  right: 56,
+                  bottom: 10,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.58),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isHostMuted
+                                ? Icons.mic_off_rounded
+                                : Icons.mic_rounded,
+                            size: 11,
+                            color: isHostMuted
+                                ? Colors.white70
+                                : const Color(0xFF34A853),
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              hostLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 Positioned(
                   right: 8,
                   bottom: 8,
