@@ -241,6 +241,8 @@ class WebinarPipService extends GetxService {
           },
           onAudioVolumeIndication: (RtcConnection connection,
               List<AudioVolumeInfo> speakers, int speakerNumber, int totalVolume) {
+            bool hasLocalEntry = false;
+            bool hasRemoteEntry = false;
             bool localActive = false;
             final activeRemotes = <int>{};
             for (final s in speakers) {
@@ -248,17 +250,23 @@ class WebinarPipService extends GetxService {
               final vol = s.volume ?? 0;
               final vad = s.vad ?? 0;
               if (uid == 0) {
-                if (isMicOn.value && (vol > 10 || vad == 1)) {
+                hasLocalEntry = true;
+                if (isMicOn.value && (vol >= 3 || vad == 1)) {
                   localActive = true;
                 }
               } else {
-                if (!mutedRemoteAudioUids.contains(uid) && vol > 10) {
+                hasRemoteEntry = true;
+                if (!mutedRemoteAudioUids.contains(uid) && vol >= 3) {
                   activeRemotes.add(uid);
                 }
               }
             }
-            isLocalSpeaking.value = localActive;
-            speakingRemoteUids.assignAll(activeRemotes);
+            if (hasLocalEntry || speakers.isEmpty) {
+              isLocalSpeaking.value = localActive;
+            }
+            if (hasRemoteEntry || speakers.isEmpty) {
+              speakingRemoteUids.assignAll(activeRemotes);
+            }
           },
           onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
             if (muted) {
