@@ -341,7 +341,7 @@ class WebinarPipService extends GetxService {
               _localSpeakingHoldTimer = null;
               if (!isLocalSpeaking.value) isLocalSpeaking.value = true;
             } else if (isLocalSpeaking.value && _localSpeakingHoldTimer == null) {
-              _localSpeakingHoldTimer = Timer(const Duration(milliseconds: 600), () {
+              _localSpeakingHoldTimer = Timer(const Duration(milliseconds: 250), () {
                 _localSpeakingHoldTimer = null;
                 isLocalSpeaking.value = false;
               });
@@ -355,7 +355,7 @@ class WebinarPipService extends GetxService {
               if (!activeRemotes.contains(uid) &&
                   !_remoteSpeakingHoldTimers.containsKey(uid)) {
                 _remoteSpeakingHoldTimers[uid] =
-                    Timer(const Duration(milliseconds: 600), () {
+                    Timer(const Duration(milliseconds: 250), () {
                   _remoteSpeakingHoldTimers.remove(uid);
                   speakingRemoteUids.remove(uid);
                 });
