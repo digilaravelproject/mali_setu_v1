@@ -41,6 +41,8 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   bool _isScreenSharing = false;
   bool _isSpeakerPhoneOn = true;
   bool _isMainExpanded = false;
+  final PageController _participantPageController = PageController();
+  int _currentParticipantPage = 0;
   String _streamStatusText = "Connecting to live session...";
   bool _joinTokenFailed = false;
   AgoraJoinTokenData? _tokenData;
@@ -526,6 +528,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     controller.qaMessages.clear();
     _leaveAgora();
     _commentsScrollController.dispose();
+    _participantPageController.dispose();
     super.dispose();
   }
 
@@ -566,15 +569,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   children: [
                     // Main Pinned / Presentation Stage
                     Expanded(
-                      flex: _isMainExpanded ? 10 : 6,
+                      flex: _isMainExpanded ? 10 : 65,
                       child: _buildMainStageTile(channelName),
                     ),
 
-                    // Participant Grid (Hidden when main stage is expanded fullscreen)
+                    // Participant Row (Max 3 per page, slideable with dots if > 3)
                     if (!_isMainExpanded) ...[
                       const SizedBox(height: 10),
                       Expanded(
-                        flex: 4,
+                        flex: 35,
                         child: _buildParticipantGrid(channelName, secondaryRemoteUids),
                       ),
                     ],
@@ -861,20 +864,95 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid),
     ];
 
-    if (tiles.length == 1) {
-      return tiles.first;
+    if (tiles.length <= 3) {
+      return _buildParticipantRow(tiles, fillEmptySlots: false);
     }
 
-    return GridView.builder(
-      physics: const BouncingScrollPhysics(),
-      itemCount: tiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1.05,
-      ),
-      itemBuilder: (_, index) => tiles[index],
+    final int pageCount = (tiles.length / 3).ceil();
+    if (_currentParticipantPage >= pageCount) {
+      _currentParticipantPage = pageCount - 1;
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: PageView.builder(
+            controller: _participantPageController,
+            physics: const BouncingScrollPhysics(),
+            itemCount: pageCount,
+            onPageChanged: (index) {
+              setState(() => _currentParticipantPage = index);
+            },
+            itemBuilder: (_, pageIndex) {
+              final start = pageIndex * 3;
+              final rawEnd = start + 3;
+              final end = rawEnd > tiles.length ? tiles.length : rawEnd;
+              final pageTiles = tiles.sublist(start, end);
+              return _buildParticipantRow(pageTiles, fillEmptySlots: true);
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildPageDots(pageCount),
+      ],
+    );
+  }
+
+  Widget _buildParticipantRow(List<Widget> rowTiles, {required bool fillEmptySlots}) {
+    final children = <Widget>[];
+    final slotCount = fillEmptySlots ? 3 : rowTiles.length;
+
+    for (int i = 0; i < slotCount; i++) {
+      if (i > 0) children.add(const SizedBox(width: 8));
+      children.add(
+        Expanded(
+          child: i < rowTiles.length ? rowTiles[i] : const SizedBox.shrink(),
+        ),
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+
+  Widget _buildPageDots(int pageCount) {
+    const int maxDots = 7;
+    int start = 0;
+    int end = pageCount;
+
+    if (pageCount > maxDots) {
+      start = _currentParticipantPage - (maxDots ~/ 2);
+      if (start < 0) start = 0;
+      end = start + maxDots;
+      if (end > pageCount) {
+        end = pageCount;
+        start = end - maxDots;
+      }
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (int i = start; i < end; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == _currentParticipantPage ? 16 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == _currentParticipantPage ? const Color(0xFF8AB4F8) : Colors.white30,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        if (pageCount > maxDots) ...[
+          const SizedBox(width: 6),
+          Text(
+            "${_currentParticipantPage + 1}/$pageCount",
+            style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ],
     );
   }
 
@@ -933,7 +1011,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               )
             else
-              _buildAvatarPlaceholder(name, avatarUrl, const Color(0xFF1A73E8)),
+              _buildAvatarPlaceholder(name, avatarUrl, const Color(0xFF1A73E8), size: 48),
 
             // Name & Mic Pill at bottom-left
             Positioned(
@@ -995,7 +1073,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   ),
                 )
               else
-                _buildAvatarPlaceholder("Member $uid", "", const Color(0xFF8E24AA)),
+                _buildAvatarPlaceholder("Member $uid", "", const Color(0xFF8E24AA), size: 48),
               Positioned(
                 left: 8,
                 bottom: 8,
