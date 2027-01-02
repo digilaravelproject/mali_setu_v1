@@ -1,6 +1,7 @@
 import 'package:edu_cluezer/core/constent/api_constants.dart';
 import 'package:edu_cluezer/features/matrimony/data/model/connection_requests_response.dart';
 import 'package:edu_cluezer/features/matrimony/presentation/controller/matrimony_requests_controller.dart';
+import 'package:edu_cluezer/core/routes/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../widgets/custom_image_view.dart';
@@ -173,9 +174,20 @@ class MatrimonyRequestsScreen extends GetWidget<MatrimonyRequestsController> {
       ),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
+          InkWell(
+            onTap: () {
+              final targetId = user?.id;
+              if (targetId != null) {
+                Get.toNamed(
+                  AppRoutes.matrimonyProfileScreen,
+                  arguments: {'id': targetId},
+                );
+              }
+            },
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
               children: [
                 Container(
                   width: 70,
@@ -246,6 +258,7 @@ class MatrimonyRequestsScreen extends GetWidget<MatrimonyRequestsController> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
           if (request.message != null && request.message!.isNotEmpty)

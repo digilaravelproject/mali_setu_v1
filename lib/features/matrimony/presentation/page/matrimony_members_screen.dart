@@ -168,22 +168,33 @@ class MatrimonyMembersScreen extends GetWidget<MatrimonyMembersController> {
         ),
         child: Row(
           children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(30),
-                child: imageUrl != null
-                    ? CustomImageView(
+            GestureDetector(
+              onTap: () {
+                final targetId = userProfile?.userId ?? userProfile?.user?.id;
+                if (targetId != null) {
+                  Get.toNamed(
+                    AppRoutes.matrimonyProfileScreen,
+                    arguments: {'id': targetId},
+                  );
+                }
+              },
+              child: Container(
+                width: 60,
+                height: 60,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: imageUrl != null
+                      ? CustomImageView(
                   url: imageUrl,
                   fit: BoxFit.cover,
                   placeHolder: (context, url) => buildPlaceholder(),
                   errorWidget: (context, url, error) => buildPlaceholder(),
                 )
                     : buildPlaceholder(),
+                ),
               ),
             ),
             const SizedBox(width: 16),
