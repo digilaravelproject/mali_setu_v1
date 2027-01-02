@@ -34,6 +34,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   int? _remoteUid; // Default Host / Speaker UID
   int? _pinnedRemoteUid; // User-pinned remote UID (null = default host)
   bool _isLocalPinned = false; // True when user pins "You" to top stage
+  bool _isUnpinned = false; // True when user explicitly unpins to view full grid
   final List<int> _remoteUids = [];
   final Set<int> _mutedRemoteAudioUids = {};
   final Set<int> _activeRemoteVideoUids = {};
@@ -552,6 +553,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     return "";
   }
 
+  bool get _hasPinnedStage {
+    if (_isScreenSharing) return true;
+    if (_isUnpinned) return false;
+    if (_isLocalPinned) return true;
+    return (_pinnedRemoteUid ?? _remoteUid) != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final channelName = _tokenData?.channel.isNotEmpty == true
@@ -573,30 +581,148 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Column(
-                  children: [
-                    // Main Pinned / Presentation Stage
-                    Expanded(
-                      flex: _isMainExpanded ? 10 : 65,
-                      child: _buildMainStageTile(channelName),
-                    ),
+                child: _hasPinnedStage
+                    ? Column(
+                        children: [
+                          // Main Pinned / Presentation Stage
+                          Expanded(
+                            flex: _isMainExpanded ? 10 : 65,
+                            child: _buildMainStageTile(channelName),
+                          ),
 
-                    // Participant Row (Max 3 per page, slideable with dots if > 3)
-                    if (!_isMainExpanded) ...[
-                      const SizedBox(height: 10),
-                      Expanded(
-                        flex: 35,
-                        child: _buildParticipantGrid(channelName, secondaryRemoteUids),
-                      ),
-                    ],
-                  ],
-                ),
+                          // Participant Row (Max 3 per page, slideable with dots if > 3)
+                          if (!_isMainExpanded) ...[
+                            const SizedBox(height: 10),
+                            Expanded(
+                              flex: 35,
+                              child: _buildParticipantGrid(channelName, secondaryRemoteUids),
+                            ),
+                          ],
+                        ],
+                      )
+                    : _buildUnpinnedGrid(channelName),
               ),
             ),
             _buildGoogleMeetBottomBar(),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildUnpinnedGrid(String channelName) {
+    final tiles = <Widget>[
+      _buildLocalUserTile(showPinIcon: true),
+      for (final uid in _remoteUids) _buildRemoteParticipantTile(channelName, uid, showPinIcon: true),
+    ];
+
+    const int perPage = 6;
+    final int pageCount = (tiles.length / perPage).ceil();
+    if (_currentParticipantPage >= pageCount) {
+      _currentParticipantPage = pageCount - 1;
+    }
+
+    return Column(
+      children: [
+        if (_isJoiningAgora || _joinTokenFailed)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF202124),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                if (_isJoiningAgora)
+                  const CupertinoActivityIndicator(color: Colors.white, radius: 9)
+                else
+                  const Icon(Icons.info_outline_rounded, color: Color(0xFFFBBF24), size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _streamStatusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ),
+                if (_joinTokenFailed)
+                  GestureDetector(
+                    onTap: _initAgoraAndJoin,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8AB4F8),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        "Retry",
+                        style: TextStyle(color: Color(0xFF0F172A), fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: tiles.length == 1
+              ? tiles.first
+              : tiles.length == 2
+                  ? Column(
+                      children: [
+                        Expanded(child: tiles[0]),
+                        const SizedBox(height: 10),
+                        Expanded(child: tiles[1]),
+                      ],
+                    )
+                  : pageCount == 1
+                      ? GridView.builder(
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: tiles.length,
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                            childAspectRatio: 0.95,
+                          ),
+                          itemBuilder: (_, i) => tiles[i],
+                        )
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: PageView.builder(
+                                controller: _participantPageController,
+                                physics: const BouncingScrollPhysics(),
+                                itemCount: pageCount,
+                                onPageChanged: (index) {
+                                  setState(() => _currentParticipantPage = index);
+                                },
+                                itemBuilder: (_, pageIndex) {
+                                  final start = pageIndex * perPage;
+                                  final rawEnd = start + perPage;
+                                  final end = rawEnd > tiles.length ? tiles.length : rawEnd;
+                                  final pageTiles = tiles.sublist(start, end);
+                                  return GridView.builder(
+                                    physics: const NeverScrollableScrollPhysics(),
+                                    itemCount: pageTiles.length,
+                                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 2,
+                                      crossAxisSpacing: 10,
+                                      mainAxisSpacing: 10,
+                                      childAspectRatio: 0.95,
+                                    ),
+                                    itemBuilder: (_, i) => pageTiles[i],
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            _buildPageDots(pageCount),
+                          ],
+                        ),
+        ),
+      ],
     );
   }
 
@@ -1018,13 +1144,14 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildLocalUserTile() {
+  Widget _buildLocalUserTile({bool showPinIcon = false}) {
     final avatarUrl = _currentUserAvatar();
     final name = _currentUserName();
 
     return GestureDetector(
       onTap: () {
         setState(() {
+          _isUnpinned = false;
           _isLocalPinned = true;
           _pinnedRemoteUid = null;
         });
@@ -1077,6 +1204,20 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               ),
             ),
+            if (showPinIcon)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.push_pin_outlined, size: 15, color: Colors.white70),
+                ),
+              ),
           ],
         ),
       ),
@@ -1084,7 +1225,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildRemoteParticipantTile(String channelName, int uid) {
+  Widget _buildRemoteParticipantTile(String channelName, int uid, {bool showPinIcon = false}) {
     final isMuted = _mutedRemoteAudioUids.contains(uid);
     final isHost = uid == _remoteUid;
     final speakerName = widget.webinar.speaker.name.isNotEmpty
@@ -1095,6 +1236,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       onTap: () {
         // Tap any participant tile to pin them onto the main stage
         setState(() {
+          _isUnpinned = false;
           _isLocalPinned = false;
           _pinnedRemoteUid = uid;
         });
@@ -1146,6 +1288,20 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   ),
                 ),
               ),
+              if (showPinIcon)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.push_pin_outlined, size: 15, color: Colors.white70),
+                  ),
+                ),
             ],
           ),
         ),
@@ -1688,25 +1844,41 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   child: ListView(
                     shrinkWrap: true,
                     children: [
-                      // Default Host option
+                      // Unpin (Show all in Grid)
                       _buildPinOptionTile(
-                        title: "$speakerName (Host • Default)",
-                        isSelected: !_isLocalPinned && (_pinnedRemoteUid == null || _pinnedRemoteUid == _remoteUid),
+                        title: "Unpin (Grid View)",
+                        isSelected: !_hasPinnedStage,
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           setState(() {
+                            _isUnpinned = true;
                             _isLocalPinned = false;
                             _pinnedRemoteUid = null;
                           });
                         },
                       ),
+                      // Default Host option (only if host has joined)
+                      if (_remoteUid != null)
+                        _buildPinOptionTile(
+                          title: "$speakerName (Host • Default)",
+                          isSelected: _hasPinnedStage && !_isLocalPinned && (_pinnedRemoteUid == null || _pinnedRemoteUid == _remoteUid),
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            setState(() {
+                              _isUnpinned = false;
+                              _isLocalPinned = false;
+                              _pinnedRemoteUid = null;
+                            });
+                          },
+                        ),
                       // Local user ("You") option
                       _buildPinOptionTile(
                         title: "${_currentUserName()} (You)",
-                        isSelected: _isLocalPinned,
+                        isSelected: _hasPinnedStage && _isLocalPinned,
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           setState(() {
+                            _isUnpinned = false;
                             _isLocalPinned = true;
                             _pinnedRemoteUid = null;
                           });
@@ -1716,10 +1888,11 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                       for (final uid in _remoteUids.where((id) => id != _remoteUid))
                         _buildPinOptionTile(
                           title: "Member $uid",
-                          isSelected: !_isLocalPinned && activeTopUid == uid,
+                          isSelected: _hasPinnedStage && !_isLocalPinned && activeTopUid == uid,
                           onTap: () {
                             Navigator.pop(sheetCtx);
                             setState(() {
+                              _isUnpinned = false;
                               _isLocalPinned = false;
                               _pinnedRemoteUid = uid;
                             });
