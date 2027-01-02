@@ -307,6 +307,7 @@ class WebinarPipService extends GetxService {
           onUserMuteAudio: (RtcConnection connection, int remoteUid, bool muted) {
             if (muted) {
               mutedRemoteAudioUids.add(remoteUid);
+              _remoteSpeakingHoldTimers.remove(remoteUid)?.cancel();
               speakingRemoteUids.remove(remoteUid);
             } else {
               mutedRemoteAudioUids.remove(remoteUid);
@@ -674,6 +675,8 @@ class _FloatingWebinarPip extends StatelessWidget {
                 : webinar.title);
         final isHostMuted = hostUid == null ||
             service.mutedRemoteAudioUids.contains(hostUid);
+        final isHostSpeaking = !isHostMuted &&
+            service.speakingRemoteUids.contains(hostUid);
 
         return Positioned.fill(
           child: Material(
@@ -691,18 +694,41 @@ class _FloatingWebinarPip extends StatelessWidget {
                   )
                 else if (hostUid != null)
                   Center(
-                    child: CircleAvatar(
-                      radius: 28,
-                      backgroundColor: const Color(0xFF8E24AA),
-                      child: Text(
-                        (webinar.speaker.name.isNotEmpty
-                                ? webinar.speaker.name[0]
-                                : "H")
-                            .toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8E24AA),
+                        shape: BoxShape.circle,
+                        border: isHostSpeaking
+                            ? Border.all(
+                                color: const Color(0xFF8AB4F8),
+                                width: 2.2,
+                              )
+                            : null,
+                        boxShadow: isHostSpeaking
+                            ? [
+                                BoxShadow(
+                                  color: const Color(0xFF8AB4F8)
+                                      .withValues(alpha: 0.5),
+                                  blurRadius: 12,
+                                  spreadRadius: 2,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Center(
+                        child: Text(
+                          (webinar.speaker.name.isNotEmpty
+                                  ? webinar.speaker.name[0]
+                                  : "H")
+                              .toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -761,15 +787,20 @@ class _FloatingWebinarPip extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            isHostMuted
-                                ? Icons.mic_off_rounded
-                                : Icons.mic_rounded,
-                            size: 11,
-                            color: isHostMuted
-                                ? Colors.white70
-                                : const Color(0xFF34A853),
-                          ),
+                          if (isHostMuted)
+                            const Icon(
+                              Icons.mic_off_rounded,
+                              size: 11,
+                              color: Colors.white70,
+                            )
+                          else if (isHostSpeaking)
+                            const WebinarSpeakingWaveIndicator(size: 11)
+                          else
+                            const Icon(
+                              Icons.mic_rounded,
+                              size: 11,
+                              color: Color(0xFF34A853),
+                            ),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
