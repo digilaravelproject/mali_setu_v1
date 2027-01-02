@@ -605,27 +605,35 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           const SizedBox(width: 6),
 
           Obx(() {
-            final count = controller.liveViewerCount.value;
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF202124),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(CupertinoIcons.person_2_fill, size: 13, color: Colors.white70),
-                  const SizedBox(width: 4),
-                  Text(
-                    "${count > 0 ? count : 1}",
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+            final roster = _pip.participantsData.value;
+            final count = roster != null && roster.total > 0
+                ? roster.total
+                : (widget.webinar.registeredCount > 0
+                    ? widget.webinar.registeredCount + 1
+                    : controller.liveViewerCount.value);
+            return GestureDetector(
+              onTap: _openParticipantsRosterSheet,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF202124),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(CupertinoIcons.person_2_fill, size: 13, color: Colors.white70),
+                    const SizedBox(width: 4),
+                    Text(
+                      "${count > 0 ? count : 1}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           }),
@@ -1966,6 +1974,146 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
               const SizedBox(height: 3),
               Text(msg.message, style: const TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.35)),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openParticipantsRosterSheet() {
+    _pip.fetchParticipants(widget.webinar.id);
+    Get.bottomSheet(
+      Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.7,
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        decoration: const BoxDecoration(
+          color: Color(0xFF1F2023),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: Obx(() {
+          final roster = _pip.participantsData.value;
+          final host = roster?.host;
+          final members = roster?.members ?? const [];
+          final totalCount = roster != null && roster.total > 0
+              ? roster.total
+              : (1 + members.length);
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Icon(CupertinoIcons.person_2_fill, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    "Participants ($totalCount)",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (roster != null)
+                    Text(
+                      "${roster.joinedCount} live",
+                      style: const TextStyle(
+                        color: Color(0xFF34A853),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    _buildRosterRow(
+                      name: host != null && host.name.isNotEmpty
+                          ? "${host.name} (Host)"
+                          : _hostPillLabel(),
+                      photo: host?.photo ?? _hostPhotoUrl(),
+                      isLive: host?.isLive ?? (_pip.hostRemoteUid.value != null),
+                      badgeText: "Host",
+                      avatarColor: const Color(0xFF8E24AA),
+                    ),
+                    const Divider(color: Colors.white12, height: 18),
+                    for (final m in members) ...[
+                      _buildRosterRow(
+                        name: m.name.isNotEmpty ? m.name : "Member ${m.id}",
+                        photo: m.photo,
+                        isLive: m.isLive,
+                        badgeText: m.isLive ? "Live" : "Registered",
+                        avatarColor: const Color(0xFF1A73E8),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+      isScrollControlled: true,
+    );
+  }
+
+  Widget _buildRosterRow({
+    required String name,
+    required String photo,
+    required bool isLive,
+    required String badgeText,
+    required Color avatarColor,
+  }) {
+    return Row(
+      children: [
+        _buildMiniAvatar(name, photo, avatarColor),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: isLive
+                ? const Color(0xFF34A853).withValues(alpha: 0.18)
+                : Colors.white10,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            badgeText,
+            style: TextStyle(
+              color: isLive ? const Color(0xFF81C995) : Colors.white54,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
