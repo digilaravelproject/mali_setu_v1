@@ -463,17 +463,40 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                                 )
                               else
                                 Center(
-                                  child: CircleAvatar(
-                                    radius: 11,
-                                    backgroundColor: const Color(0xFF1A73E8),
-                                    child: Text(
-                                      _currentUserName().isNotEmpty
-                                          ? _currentUserName()[0].toUpperCase()
-                                          : 'Y',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1A73E8),
+                                      shape: BoxShape.circle,
+                                      border: isLocalSpeaking
+                                          ? Border.all(
+                                              color: const Color(0xFF8AB4F8),
+                                              width: 1.5,
+                                            )
+                                          : null,
+                                      boxShadow: isLocalSpeaking
+                                          ? [
+                                              BoxShadow(
+                                                color: const Color(0xFF8AB4F8)
+                                                    .withValues(alpha: 0.55),
+                                                blurRadius: 8,
+                                                spreadRadius: 1,
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        _currentUserName().isNotEmpty
+                                            ? _currentUserName()[0].toUpperCase()
+                                            : 'Y',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1152,17 +1175,31 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildAvatarPlaceholder(String name, String imageUrl, Color fallbackBg, {double size = 64}) {
+  Widget _buildAvatarPlaceholder(String name, String imageUrl, Color fallbackBg,
+      {double size = 64, bool isSpeaking = false}) {
     final initial = name.isNotEmpty ? name[0].toUpperCase() : "U";
     return Container(
       color: const Color(0xFF28292C),
       child: Center(
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
           width: size,
           height: size,
           decoration: BoxDecoration(
             color: fallbackBg,
             shape: BoxShape.circle,
+            border: isSpeaking
+                ? Border.all(color: const Color(0xFF8AB4F8), width: 2.5)
+                : null,
+            boxShadow: isSpeaking
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF8AB4F8).withValues(alpha: 0.5),
+                      blurRadius: 14,
+                      spreadRadius: 2,
+                    ),
+                  ]
+                : null,
           ),
           child: ClipOval(
             child: imageUrl.isNotEmpty
@@ -1285,6 +1322,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     avatarUrl,
                     const Color(0xFF1A73E8),
                     size: 34,
+                    isSpeaking: isSpeaking,
                   ),
                 Positioned(
                   left: 6,
@@ -1364,7 +1402,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               )
             else
-              _buildAvatarPlaceholder(name, avatarUrl, const Color(0xFF1A73E8), size: 48),
+              _buildAvatarPlaceholder(
+                name,
+                avatarUrl,
+                const Color(0xFF1A73E8),
+                size: 48,
+                isSpeaking: isSpeaking,
+              ),
 
             Positioned(
               left: 8,
@@ -1456,7 +1500,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ),
               )
             else
-              _buildAvatarPlaceholder(avatarName, avatarPhoto, const Color(0xFF8E24AA), size: 48),
+              _buildAvatarPlaceholder(
+                avatarName,
+                avatarPhoto,
+                const Color(0xFF8E24AA),
+                size: 48,
+                isSpeaking: isSpeaking,
+              ),
             Positioned(
               left: 8,
               right: 8,

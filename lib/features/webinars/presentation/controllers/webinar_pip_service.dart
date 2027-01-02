@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
@@ -32,6 +33,8 @@ class WebinarPipService extends GetxService {
   final RxSet<int> mutedRemoteAudioUids = <int>{}.obs;
   final RxSet<int> speakingRemoteUids = <int>{}.obs;
   final RxBool isLocalSpeaking = false.obs;
+  Timer? _localSpeakingHoldTimer;
+  final Map<int, Timer> _remoteSpeakingHoldTimers = {};
   final RxSet<int> activeRemoteVideoUids = <int>{}.obs;
   final RxMap<int, String> remoteUserNames = <int, String>{}.obs;
   final RxMap<int, String> remoteUserPhotos = <int, String>{}.obs;
@@ -166,6 +169,12 @@ class WebinarPipService extends GetxService {
     remoteUids.clear();
     mutedRemoteAudioUids.clear();
     speakingRemoteUids.clear();
+    _localSpeakingHoldTimer?.cancel();
+    _localSpeakingHoldTimer = null;
+    for (final t in _remoteSpeakingHoldTimers.values) {
+      t.cancel();
+    }
+    _remoteSpeakingHoldTimers.clear();
     isLocalSpeaking.value = false;
     activeRemoteVideoUids.clear();
     remoteUserNames.clear();
@@ -295,8 +304,6 @@ class WebinarPipService extends GetxService {
           },
           onAudioVolumeIndication: (RtcConnection connection,
               List<AudioVolumeInfo> speakers, int speakerNumber, int totalVolume) {
-            bool hasLocalEntry = false;
-            bool hasRemoteEntry = false;
             bool localActive = false;
             final activeRemotes = <int>{};
             for (final s in speakers) {
@@ -304,22 +311,44 @@ class WebinarPipService extends GetxService {
               final vol = s.volume ?? 0;
               final vad = s.vad ?? 0;
               if (uid == 0) {
-                hasLocalEntry = true;
-                if (isMicOn.value && (vol >= 3 || vad == 1)) {
+                if (isMicOn.value && (vol >= 2 || vad == 1)) {
                   localActive = true;
                 }
               } else {
-                hasRemoteEntry = true;
-                if (!mutedRemoteAudioUids.contains(uid) && vol >= 3) {
+                if (!mutedRemoteAudioUids.contains(uid) && vol >= 2) {
                   activeRemotes.add(uid);
                 }
               }
             }
-            if (hasLocalEntry || speakers.isEmpty) {
-              isLocalSpeaking.value = localActive;
+
+            if (!isMicOn.value) {
+              _localSpeakingHoldTimer?.cancel();
+              _localSpeakingHoldTimer = null;
+              if (isLocalSpeaking.value) isLocalSpeaking.value = false;
+            } else if (localActive) {
+              _localSpeakingHoldTimer?.cancel();
+              _localSpeakingHoldTimer = null;
+              if (!isLocalSpeaking.value) isLocalSpeaking.value = true;
+            } else if (isLocalSpeaking.value && _localSpeakingHoldTimer == null) {
+              _localSpeakingHoldTimer = Timer(const Duration(milliseconds: 600), () {
+                _localSpeakingHoldTimer = null;
+                isLocalSpeaking.value = false;
+              });
             }
-            if (hasRemoteEntry || speakers.isEmpty) {
-              speakingRemoteUids.assignAll(activeRemotes);
+
+            for (final uid in activeRemotes) {
+              _remoteSpeakingHoldTimers.remove(uid)?.cancel();
+              speakingRemoteUids.add(uid);
+            }
+            for (final uid in speakingRemoteUids.toList()) {
+              if (!activeRemotes.contains(uid) &&
+                  !_remoteSpeakingHoldTimers.containsKey(uid)) {
+                _remoteSpeakingHoldTimers[uid] =
+                    Timer(const Duration(milliseconds: 600), () {
+                  _remoteSpeakingHoldTimers.remove(uid);
+                  speakingRemoteUids.remove(uid);
+                });
+              }
             }
           },
           onUserMuteVideo: (RtcConnection connection, int remoteUid, bool muted) {
@@ -587,6 +616,12 @@ class WebinarPipService extends GetxService {
     activeRemoteVideoUids.clear();
     mutedRemoteAudioUids.clear();
     speakingRemoteUids.clear();
+    _localSpeakingHoldTimer?.cancel();
+    _localSpeakingHoldTimer = null;
+    for (final t in _remoteSpeakingHoldTimers.values) {
+      t.cancel();
+    }
+    _remoteSpeakingHoldTimers.clear();
     isLocalSpeaking.value = false;
     remoteUserNames.clear();
     remoteUserPhotos.clear();
@@ -965,15 +1000,34 @@ class _FloatingWebinarPip extends StatelessWidget {
               )
             else
               Center(
-                child: CircleAvatar(
-                  radius: width * 0.28,
-                  backgroundColor: const Color(0xFF1A73E8),
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: width * 0.24,
-                      fontWeight: FontWeight.w700,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: width * 0.56,
+                  height: width * 0.56,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A73E8),
+                    shape: BoxShape.circle,
+                    border: isSpeaking
+                        ? Border.all(color: const Color(0xFF8AB4F8), width: 1.5)
+                        : null,
+                    boxShadow: isSpeaking
+                        ? [
+                            BoxShadow(
+                              color: const Color(0xFF8AB4F8).withValues(alpha: 0.55),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Center(
+                    child: Text(
+                      initial,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: width * 0.24,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
