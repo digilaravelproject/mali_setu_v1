@@ -256,6 +256,13 @@ class WebinarsController extends GetxController {
     }
 
     final webinar = webinars.firstWhereOrNull((w) => w.id == targetId) ?? selectedWebinar.value;
+    if (webinar != null && webinar.isLiveSession && !isWebinarRegistered(targetId) && !webinar.isRegistered) {
+      WebinarNoticeDialog.showRegistrationClosed(
+        message: "This webinar has already started and registration is now closed.\n\nOnly attendees who registered prior to the session can participate.",
+      );
+      return false;
+    }
+
     if (webinar != null && webinar.isPaid) {
       return await initiateWebinarPayment(targetId);
     }

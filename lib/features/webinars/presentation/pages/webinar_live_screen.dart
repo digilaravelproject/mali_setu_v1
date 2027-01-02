@@ -1,14 +1,14 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:edu_cluezer/features/Auth/service/auth_service.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../../../../core/styles/app_colors.dart';
 import '../../../../widgets/custom_snack_bar.dart';
-import '../../data/models/webinar_model.dart';
 import '../../data/models/agora_token_model.dart';
+import '../../data/models/webinar_model.dart';
 import '../controllers/webinars_controller.dart';
 
 class WebinarLiveScreen extends StatefulWidget {
@@ -31,11 +31,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   RtcEngine? _engine;
   bool _isJoiningAgora = false;
   bool _isJoined = false;
-  int? _remoteUid; // Host / Speaker UID
+  int? _remoteUid; // Primary / Pinned Speaker UID
+  final List<int> _remoteUids = [];
+  final Set<int> _mutedRemoteAudioUids = {};
   bool _isMicOn = false;
   bool _isCameraOn = false;
   bool _isFrontCamera = true;
   bool _isScreenSharing = false;
+  bool _isSpeakerPhoneOn = true;
+  bool _isMainExpanded = false;
   String _streamStatusText = "Connecting to live session...";
   bool _joinTokenFailed = false;
   AgoraJoinTokenData? _tokenData;
@@ -146,10 +150,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             }
           },
           onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
-            debugPrint("[Agora] Remote speaker joined: $remoteUid");
+            debugPrint("[Agora] Remote participant joined: $remoteUid");
             if (mounted) {
               setState(() {
-                _remoteUid = remoteUid;
+                if (!_remoteUids.contains(remoteUid)) {
+                  _remoteUids.add(remoteUid);
+                }
+                _remoteUid ??= remoteUid;
                 _isJoined = true;
                 _isJoiningAgora = false;
                 _streamStatusText = "Live";
@@ -157,11 +164,28 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             }
           },
           onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
-            debugPrint("[Agora] Remote speaker went offline: $remoteUid, reason: $reason");
-            if (mounted && _remoteUid == remoteUid) {
+            debugPrint("[Agora] Remote participant went offline: $remoteUid, reason: $reason");
+            if (mounted) {
               setState(() {
-                _remoteUid = null;
-                _streamStatusText = "Speaker paused or ended the stream.";
+                _remoteUids.remove(remoteUid);
+                _mutedRemoteAudioUids.remove(remoteUid);
+                if (_remoteUid == remoteUid) {
+                  _remoteUid = _remoteUids.isNotEmpty ? _remoteUids.first : null;
+                  if (_remoteUid == null) {
+                    _streamStatusText = "Speaker paused or ended the stream.";
+                  }
+                }
+              });
+            }
+          },
+          onUserMuteAudio: (RtcConnection connection, int remoteUid, bool muted) {
+            if (mounted) {
+              setState(() {
+                if (muted) {
+                  _mutedRemoteAudioUids.add(remoteUid);
+                } else {
+                  _mutedRemoteAudioUids.remove(remoteUid);
+                }
               });
             }
           },
@@ -197,21 +221,24 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       await _engine!.enableLocalVideo(false); // Keep local camera hardware off until user turns it on
       await _engine!.enableAudio();
       await _engine!.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+      try {
+        await _engine!.setDefaultAudioRouteToSpeakerphone(_isSpeakerPhoneOn);
+      } catch (e) {
+        debugPrint("[Agora Audio Route Error] $e");
+      }
 
-      // 5. Per User Request: User mic is NOT unmuted (user is audience for audio, only listens)
+      // 5. User mic starts muted
       await _engine!.muteLocalAudioStream(true);
-
-      // Default camera is OFF
       await _engine!.muteLocalVideoStream(true);
 
       // 6. Join Channel (support both String userAccount and numeric uid)
-      final channelMediaOptions = const ChannelMediaOptions(
+      const channelMediaOptions = ChannelMediaOptions(
         channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
         clientRoleType: ClientRoleType.clientRoleBroadcaster,
         publishCameraTrack: false,
-        publishMicrophoneTrack: false, // User mic is always muted
-        autoSubscribeAudio: true, // Listen to Host audio
-        autoSubscribeVideo: true, // Watch Host video
+        publishMicrophoneTrack: false,
+        autoSubscribeAudio: true,
+        autoSubscribeVideo: true,
       );
 
       if (tokenData.userAccount.isNotEmpty && int.tryParse(tokenData.userAccount) == null) {
@@ -271,9 +298,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await _engine!.updateChannelMediaOptions(
           const ChannelMediaOptions(publishMicrophoneTrack: true),
         );
-        setState(() {
-          _isMicOn = true;
-        });
+        setState(() => _isMicOn = true);
         controller.isMicOn.value = true;
         CustomSnackBar.showInfo(message: "Microphone turned on");
       } catch (e) {
@@ -285,9 +310,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           const ChannelMediaOptions(publishMicrophoneTrack: false),
         );
         await _engine!.muteLocalAudioStream(true);
-        setState(() {
-          _isMicOn = false;
-        });
+        setState(() => _isMicOn = false);
         controller.isMicOn.value = false;
         CustomSnackBar.showInfo(message: "Microphone muted");
       } catch (e) {
@@ -315,9 +338,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await _engine!.updateChannelMediaOptions(
           const ChannelMediaOptions(publishCameraTrack: true),
         );
-        setState(() {
-          _isCameraOn = true;
-        });
+        setState(() => _isCameraOn = true);
         controller.isCameraOn.value = true;
         CustomSnackBar.showInfo(message: "Camera turned on");
       } catch (e) {
@@ -331,9 +352,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         await _engine!.muteLocalVideoStream(true);
         await _engine!.stopPreview();
         await _engine!.enableLocalVideo(false);
-        setState(() {
-          _isCameraOn = false;
-        });
+        setState(() => _isCameraOn = false);
         controller.isCameraOn.value = false;
         CustomSnackBar.showInfo(message: "Camera turned off");
       } catch (e) {
@@ -346,9 +365,23 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     if (_engine != null && _isCameraOn) {
       HapticFeedback.lightImpact();
       await _engine!.switchCamera();
-      setState(() {
-        _isFrontCamera = !_isFrontCamera;
-      });
+      setState(() => _isFrontCamera = !_isFrontCamera);
+    }
+  }
+
+  Future<void> _toggleSpeakerPhone() async {
+    if (_engine == null || !_isJoined) {
+      CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
+      return;
+    }
+    HapticFeedback.lightImpact();
+    final next = !_isSpeakerPhoneOn;
+    try {
+      await _engine!.setEnableSpeakerphone(next);
+      setState(() => _isSpeakerPhoneOn = next);
+      CustomSnackBar.showInfo(message: next ? "Speakerphone ON" : "Speakerphone OFF");
+    } catch (e) {
+      debugPrint("[Speakerphone Error] $e");
     }
   }
 
@@ -362,16 +395,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
 
     if (!_isScreenSharing) {
       try {
-        // If camera is currently on, turn it off so screen share takes full priority
         if (_isCameraOn) {
           try {
             await _engine!.muteLocalVideoStream(true);
             await _engine!.stopPreview();
             await _engine!.enableLocalVideo(false);
             if (mounted) {
-              setState(() {
-                _isCameraOn = false;
-              });
+              setState(() => _isCameraOn = false);
               controller.isCameraOn.value = false;
             }
           } catch (e) {
@@ -379,7 +409,6 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           }
         }
 
-        // Start Agora screen capture
         await _engine!.startScreenCapture(
           const ScreenCaptureParameters2(
             captureAudio: true,
@@ -392,12 +421,10 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ),
         );
 
-        // Ensure local video is enabled and UNMUTED so frames are broadcasted
         await _engine!.enableVideo();
         await _engine!.enableLocalVideo(true);
         await _engine!.muteLocalVideoStream(false);
 
-        // Update channel media options to publish screen track to the room
         await _engine!.updateChannelMediaOptions(
           const ChannelMediaOptions(
             publishScreenCaptureVideo: true,
@@ -409,17 +436,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         );
 
         if (mounted) {
-          setState(() {
-            _isScreenSharing = true;
-          });
+          setState(() => _isScreenSharing = true);
           CustomSnackBar.showSuccess(message: "Screen sharing started");
         }
       } catch (e) {
         debugPrint("[Screen Share Start Error] $e");
         if (mounted) {
-          setState(() {
-            _isScreenSharing = false;
-          });
+          setState(() => _isScreenSharing = false);
           CustomSnackBar.showError(message: "Could not start screen share: $e");
         }
       }
@@ -442,17 +465,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         }
 
         if (mounted) {
-          setState(() {
-            _isScreenSharing = false;
-          });
+          setState(() => _isScreenSharing = false);
           CustomSnackBar.showInfo(message: "Screen sharing stopped");
         }
       } catch (e) {
         debugPrint("[Screen Share Stop Error] $e");
         if (mounted) {
-          setState(() {
-            _isScreenSharing = false;
-          });
+          setState(() => _isScreenSharing = false);
         }
       }
     }
@@ -483,589 +502,424 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     super.dispose();
   }
 
+  String _currentUserName() {
+    if (Get.isRegistered<AuthService>()) {
+      final name = Get.find<AuthService>().currentUser.value?.name;
+      if (name != null && name.trim().isNotEmpty) return name.trim();
+    }
+    return "You";
+  }
+
+  String _currentUserAvatar() {
+    if (Get.isRegistered<AuthService>()) {
+      return Get.find<AuthService>().currentUser.value?.profileImage ?? "";
+    }
+    return "";
+  }
+
   @override
   Widget build(BuildContext context) {
     final channelName = _tokenData?.channel.isNotEmpty == true
         ? _tokenData!.channel
         : widget.webinar.agoraChannel;
 
+    // Extra remote participants (not pinned on main stage)
+    final secondaryRemoteUids = _remoteUids.where((id) => id != _remoteUid).toList();
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFF131314),
       body: SafeArea(
         child: Column(
           children: [
-            // Top Header Bar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  // Back button + Title
-                  GestureDetector(
-                    onTap: () {
-                      _leaveAgora();
-                      Get.back();
-                    },
-                    behavior: HitTestBehavior.opaque,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFEF4444),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Live Webinar",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const Spacer(),
-
-                  // 🔴 LIVE Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircleAvatar(radius: 3, backgroundColor: Colors.white),
-                        SizedBox(width: 4),
-                        Text(
-                          "LIVE",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // 👥 Viewer Count Badge
-                  Obx(() {
-                    final count = controller.liveViewerCount.value;
-                    if (count <= 0) return const SizedBox.shrink();
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(CupertinoIcons.person_2_fill, size: 12, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text(
-                            "$count",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-
-            // Video Player Area
-            AspectRatio(
-              aspectRatio: 16 / 9.5,
-              child: Stack(
-                children: [
-                  // 1. Video Render (Screen Sharing, Host Video or Placeholder/Status)
-                  Positioned.fill(
-                    child: Container(
-                      color: Colors.black,
-                      child: _buildMainVideoContent(channelName),
-                    ),
-                  ),
-
-                  // 2. Speaker Badge at bottom-left of video (only when not sharing own screen)
-                  if (!_isScreenSharing)
-                    Positioned(
-                      left: 12,
-                      bottom: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.65),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _remoteUid != null ? Icons.mic : Icons.mic_off,
-                              color: _remoteUid != null ? const Color(0xFF10B981) : Colors.white60,
-                              size: 13,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              "${widget.webinar.speaker.name} (Speaker)",
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // 3. Floating Local Camera View (PiP) when Camera is ON
-                  if (_isCameraOn && _engine != null)
-                    Positioned(
-                      right: 12,
-                      bottom: 12,
-                      width: 96,
-                      height: 130,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.primary,
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.5),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8.5),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              AgoraVideoView(
-                                controller: VideoViewController(
-                                  rtcEngine: _engine!,
-                                  canvas: const VideoCanvas(uid: 0),
-                                ),
-                              ),
-                              // Switch Camera Button
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: GestureDetector(
-                                  onTap: _switchCamera,
-                                  behavior: HitTestBehavior.opaque,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withOpacity(0.6),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.cameraswitch_rounded,
-                                      color: Colors.white,
-                                      size: 13,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // "You" label + mic status
-                              Positioned(
-                                left: 4,
-                                bottom: 4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.65),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        "You",
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Icon(
-                                        _isMicOn ? Icons.mic : Icons.mic_off,
-                                        size: 10,
-                                        color: _isMicOn ? const Color(0xFF10B981) : Colors.redAccent,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // Interactive Controls Bar (Mic, Camera, Screen Share, Flip Camera, Leave)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              decoration: const BoxDecoration(
-                color: Color(0xFF1E293B),
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFF334155), width: 0.8),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  // 1. Mic Toggle (User can turn Mic ON/OFF)
-                  _buildControlButton(
-                    icon: _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                    label: _isMicOn ? "Mic On" : "Mic Off",
-                    isActive: _isMicOn,
-                    activeColor: const Color(0xFF10B981),
-                    isOff: !_isMicOn,
-                    onTap: _toggleMic,
-                  ),
-
-                  // 2. Camera Toggle (User can turn Camera ON/OFF)
-                  _buildControlButton(
-                    icon: _isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
-                    label: _isCameraOn ? "Camera On" : "Camera Off",
-                    isActive: _isCameraOn,
-                    activeColor: AppColors.primary,
-                    isOff: !_isCameraOn,
-                    onTap: _toggleCamera,
-                  ),
-
-                  // 3. Screen Share Toggle (User can Share/Stop Screen)
-                  _buildControlButton(
-                    icon: _isScreenSharing
-                        ? Icons.stop_screen_share_rounded
-                        : Icons.screen_share_rounded,
-                    label: _isScreenSharing ? "Stop Share" : "Share",
-                    isActive: _isScreenSharing,
-                    activeColor: const Color(0xFF3B82F6),
-                    onTap: _toggleScreenShare,
-                  ),
-
-                  // 4. Flip Camera (Active only when camera is ON)
-                  if (_isCameraOn)
-                    _buildControlButton(
-                      icon: Icons.cameraswitch_rounded,
-                      label: "Flip",
-                      isActive: true,
-                      activeColor: const Color(0xFF3B82F6),
-                      onTap: _switchCamera,
-                    ),
-
-                  // 5. Leave Button
-                  _buildControlButton(
-                    icon: Icons.call_end_rounded,
-                    label: "Leave",
-                    isActive: false,
-                    isDestructive: true,
-                    onTap: () {
-                      _leaveAgora();
-                      Get.back();
-                      CustomSnackBar.showInfo(message: "Left live webinar");
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            // Lower Section: Live Chat Messages List (with Pull to Refresh)
+            _buildGoogleMeetTopBar(),
             Expanded(
-              child: Container(
-                color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 child: Column(
                   children: [
-                    // Header: Live Chat title + count + refresh button
-                    Obx(() {
-                      final chatCount = controller.chatMessages.length;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          border: Border(
-                            bottom: BorderSide(color: Color(0xFFE2E8F0)),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              CupertinoIcons.chat_bubble_2_fill,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              "Live Chat",
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            if (chatCount > 0) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  "$chatCount",
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const Spacer(),
-                            GestureDetector(
-                              onTap: () => controller.fetchWebinarComments(widget.webinar.id, isRefresh: true),
-                              behavior: HitTestBehavior.opaque,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (controller.isLoadingComments.value)
-                                    const SizedBox(
-                                      width: 13,
-                                      height: 13,
-                                      child: CupertinoActivityIndicator(radius: 6),
-                                    )
-                                  else
-                                    Icon(Icons.refresh_rounded, size: 15, color: Colors.grey.shade500),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    "Refresh",
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Colors.grey.shade600,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-
-                    // Messages List with Pull-To-Refresh
+                    // Main Pinned / Presentation Stage
                     Expanded(
-                      child: RefreshIndicator(
-                        color: AppColors.primary,
-                        backgroundColor: Colors.white,
-                        onRefresh: () async {
-                          await controller.fetchWebinarComments(widget.webinar.id, isRefresh: true);
-                        },
-                        child: Obx(() {
-                          if (controller.isLoadingComments.value && controller.chatMessages.isEmpty) {
-                            return const Center(child: CupertinoActivityIndicator());
-                          }
-
-                          final list = controller.chatMessages;
-
-                          if (list.isEmpty) {
-                            return ListView(
-                              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                              children: [
-                                SizedBox(
-                                  height: MediaQuery.of(context).size.height * 0.3,
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(12),
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFFF1F5F9),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.chat_bubble_outline_rounded,
-                                              size: 32,
-                                              color: Color(0xFF94A3B8),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          const Text(
-                                            "No messages yet",
-                                            style: TextStyle(
-                                              color: Color(0xFF475569),
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          const Text(
-                                            "Be the first to send a message in this session.\nPull down to refresh messages.",
-                                            style: TextStyle(
-                                              color: Color(0xFF94A3B8),
-                                              fontSize: 12,
-                                            ),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          }
-
-                          // Display top to bottom
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (_commentsScrollController.hasClients) {
-                              _commentsScrollController.animateTo(
-                                _commentsScrollController.position.maxScrollExtent,
-                                duration: const Duration(milliseconds: 250),
-                                curve: Curves.easeOut,
-                              );
-                            }
-                          });
-
-                          return ListView.separated(
-                            controller: _commentsScrollController,
-                            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            reverse: false,
-                            itemCount: list.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final msg = list[index];
-                              return _buildMessageItem(msg);
-                            },
-                          );
-                        }),
-                      ),
+                      flex: _isMainExpanded ? 10 : 6,
+                      child: _buildMainStageTile(channelName),
                     ),
 
-                    // Bottom Chat Input Field
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, -2),
+                    // Participant Grid (Hidden when main stage is expanded fullscreen)
+                    if (!_isMainExpanded) ...[
+                      const SizedBox(height: 10),
+                      Expanded(
+                        flex: 4,
+                        child: _buildParticipantGrid(channelName, secondaryRemoteUids),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            _buildGoogleMeetBottomBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGoogleMeetTopBar() {
+    final speakerName = widget.webinar.speaker.name.isNotEmpty
+        ? widget.webinar.speaker.name
+        : "Speaker";
+    final userName = _currentUserName();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          // Back + Meeting Info Pill
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                _leaveAgora();
+                Get.back();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF202124),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: Colors.white70),
+                    const SizedBox(width: 8),
+                    // Overlapping Mini Avatars
+                    SizedBox(
+                      width: 34,
+                      height: 24,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: 0,
+                            child: _buildMiniAvatar(speakerName, widget.webinar.speaker.photo, const Color(0xFF8E24AA)),
+                          ),
+                          Positioned(
+                            left: 12,
+                            child: _buildMiniAvatar(userName, _currentUserAvatar(), const Color(0xFF1A73E8)),
                           ),
                         ],
                       ),
-                      child: SafeArea(
-                        top: false,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                                child: TextField(
-                                  controller: controller.chatInputController,
-                                  style: const TextStyle(fontSize: 13.5, color: Color(0xFF1E293B)),
-                                  decoration: InputDecoration(
-                                    hintText: "Say something...",
-                                    hintStyle: TextStyle(fontSize: 13, color: Colors.grey[500]),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    filled: false,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                                  ),
-                                  onSubmitted: (text) {
-                                    if (text.trim().isNotEmpty) {
-                                      controller.sendLiveMessage(
-                                        widget.webinar.id,
-                                        text,
-                                      );
-                                    }
-                                  },
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Obx(() {
-                              final isPosting = controller.isPostingComment.value;
-                              return GestureDetector(
-                                onTap: isPosting
-                                    ? null
-                                    : () {
-                                        controller.sendLiveMessage(
-                                          widget.webinar.id,
-                                          controller.chatInputController.text,
-                                        );
-                                      },
-                                child: Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: isPosting
-                                      ? const SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CupertinoActivityIndicator(
-                                            color: Colors.white,
-                                            radius: 7,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.send_rounded,
-                                          size: 16,
-                                          color: Colors.white,
-                                        ),
-                                ),
-                              );
-                            }),
-                          ],
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.webinar.title.isNotEmpty ? widget.webinar.title : "$speakerName, $userName",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEA4335),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        "LIVE",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Flip Camera Icon (active when camera is on)
+          if (_isCameraOn) ...[
+            _buildTopIconButton(
+              icon: Icons.cameraswitch_outlined,
+              onTap: _switchCamera,
+            ),
+            const SizedBox(width: 6),
+          ],
+
+          // Speakerphone Toggle Icon
+          _buildTopIconButton(
+            icon: _isSpeakerPhoneOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+            onTap: _toggleSpeakerPhone,
+          ),
+
+          const SizedBox(width: 6),
+
+          // Viewer Count Pill
+          Obx(() {
+            final count = controller.liveViewerCount.value;
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF202124),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(CupertinoIcons.person_2_fill, size: 13, color: Colors.white70),
+                  const SizedBox(width: 4),
+                  Text(
+                    "${count > 0 ? count : 1}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniAvatar(String name, String imageUrl, Color fallbackBg) {
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : "U";
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fallbackBg,
+        border: Border.all(color: const Color(0xFF202124), width: 1.5),
+      ),
+      child: ClipOval(
+        child: imageUrl.isNotEmpty
+            ? CachedNetworkImage(
+                imageUrl: imageUrl,
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) => Center(
+                  child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+              )
+            : Center(
+                child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildTopIconButton({required IconData icon, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: const BoxDecoration(
+          color: Color(0xFF202124),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: Colors.white, size: 20),
+      ),
+    );
+  }
+
+  Widget _buildMainStageTile(String channelName) {
+    final speakerName = widget.webinar.speaker.name.isNotEmpty
+        ? widget.webinar.speaker.name
+        : "Speaker";
+    final isSpeakerMuted = _remoteUid == null || _mutedRemoteAudioUids.contains(_remoteUid);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        color: const Color(0xFF202124),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildMainVideoContent(channelName),
+
+            // Top-right Pin Badge (Google Meet style)
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.push_pin_rounded,
+                  size: 16,
+                  color: Color(0xFF1F1F1F),
+                ),
+              ),
+            ),
+
+            // Bottom-left Speaker Name Pill with Mic Status
+            if (!_isScreenSharing)
+              Positioned(
+                left: 10,
+                bottom: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isSpeakerMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                        color: isSpeakerMuted ? Colors.white70 : const Color(0xFF34A853),
+                        size: 14,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        "$speakerName (Speaker)",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Bottom-right Fullscreen Expand Button
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: GestureDetector(
+                onTap: () => setState(() => _isMainExpanded = !_isMainExpanded),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _isMainExpanded ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                    size: 20,
+                    color: const Color(0xFF1F1F1F),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildParticipantGrid(String channelName, List<int> secondaryRemoteUids) {
+    final tiles = <Widget>[
+      _buildLocalUserTile(),
+      for (final uid in secondaryRemoteUids) _buildRemoteParticipantTile(channelName, uid),
+    ];
+
+    if (tiles.length == 1) {
+      return tiles.first;
+    }
+
+    return GridView.builder(
+      physics: const BouncingScrollPhysics(),
+      itemCount: tiles.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.05,
+      ),
+      itemBuilder: (_, index) => tiles[index],
+    );
+  }
+
+  Widget _buildLocalUserTile() {
+    final avatarUrl = _currentUserAvatar();
+    final name = _currentUserName();
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : "Y";
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        color: const Color(0xFF28292C),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_isCameraOn && _engine != null)
+              AgoraVideoView(
+                controller: VideoViewController(
+                  rtcEngine: _engine!,
+                  canvas: const VideoCanvas(uid: 0),
+                ),
+              )
+            else
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF1A73E8),
+                    shape: BoxShape.circle,
+                  ),
+                  child: ClipOval(
+                    child: avatarUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: avatarUrl,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Center(
+                              child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
+                            ),
+                          )
+                        : Center(
+                            child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
+                          ),
+                  ),
+                ),
+              ),
+
+            // Name & Mic Pill at bottom-left
+            Positioned(
+              left: 8,
+              bottom: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                      size: 13,
+                      color: _isMicOn ? const Color(0xFF34A853) : Colors.white70,
+                    ),
+                    const SizedBox(width: 5),
+                    const Text(
+                      "You",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -1078,82 +932,546 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     );
   }
 
-  Widget _buildControlButton({
+  Widget _buildRemoteParticipantTile(String channelName, int uid) {
+    final isMuted = _mutedRemoteAudioUids.contains(uid);
+    return GestureDetector(
+      onTap: () {
+        // Tap any participant tile to pin them onto the main stage
+        setState(() => _remoteUid = uid);
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          color: const Color(0xFF28292C),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (_engine != null)
+                AgoraVideoView(
+                  controller: VideoViewController.remote(
+                    rtcEngine: _engine!,
+                    canvas: VideoCanvas(uid: uid),
+                    connection: RtcConnection(channelId: channelName),
+                  ),
+                ),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                        size: 13,
+                        color: isMuted ? Colors.white70 : const Color(0xFF34A853),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        "Member $uid",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openMoreOptionsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          decoration: const BoxDecoration(
+            color: Color(0xFF202124),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.05,
+                  children: [
+                    _buildMoreOptionTile(
+                      icon: _isScreenSharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
+                      label: _isScreenSharing ? "Stop Share" : "Share Screen",
+                      isActive: _isScreenSharing,
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _toggleScreenShare();
+                      },
+                    ),
+                    _buildMoreOptionTile(
+                      icon: _isSpeakerPhoneOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                      label: _isSpeakerPhoneOn ? "Speaker On" : "Speaker Off",
+                      isActive: _isSpeakerPhoneOn,
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _toggleSpeakerPhone();
+                      },
+                    ),
+                    _buildMoreOptionTile(
+                      icon: Icons.cameraswitch_rounded,
+                      label: "Flip Camera",
+                      isActive: false,
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        if (_isCameraOn) {
+                          _switchCamera();
+                        } else {
+                          CustomSnackBar.showInfo(message: "Turn on camera first to flip");
+                        }
+                      },
+                    ),
+                    _buildMoreOptionTile(
+                      icon: CupertinoIcons.chat_bubble_2_fill,
+                      label: "In-Call Chat",
+                      isActive: false,
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _openChatBottomSheet();
+                      },
+                    ),
+                    _buildMoreOptionTile(
+                      icon: Icons.refresh_rounded,
+                      label: "Reconnect",
+                      isActive: false,
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _initAgoraAndJoin();
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMoreOptionTile({
     required IconData icon,
     required String label,
     required bool isActive,
-    Color? activeColor,
-    bool isDestructive = false,
-    bool isOff = false,
     required VoidCallback onTap,
   }) {
-    final bgColor = isDestructive
-        ? const Color(0xFFEF4444)
-        : (isActive
-            ? (activeColor ?? AppColors.primary)
-            : const Color(0xFF334155));
-
-    final iconColor = isDestructive
-        ? Colors.white
-        : (isActive
-            ? Colors.white
-            : (isOff ? const Color(0xFFF87171) : Colors.white70));
-
-    final labelColor = isDestructive
-        ? const Color(0xFFFCA5A5)
-        : (isActive ? Colors.white : Colors.white60);
-
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isActive ? const Color(0xFF8AB4F8).withValues(alpha: 0.18) : const Color(0xFF28292C),
+          borderRadius: BorderRadius.circular(16),
+          border: isActive ? Border.all(color: const Color(0xFF8AB4F8), width: 1) : null,
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: bgColor,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isDestructive
-                      ? const Color(0xFFDC2626)
-                      : (isActive
-                          ? Colors.white.withValues(alpha: 0.25)
-                          : Colors.white.withValues(alpha: 0.08)),
-                  width: 1,
-                ),
-                boxShadow: (isDestructive || isActive)
-                    ? [
-                        BoxShadow(
-                          color: bgColor.withValues(alpha: 0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: iconColor,
-              ),
-            ),
-            const SizedBox(height: 5),
+            Icon(icon, color: isActive ? const Color(0xFF8AB4F8) : Colors.white, size: 24),
+            const SizedBox(height: 8),
             Text(
               label,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: labelColor,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.1,
+                color: isActive ? const Color(0xFF8AB4F8) : Colors.white70,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildGoogleMeetBottomBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF28292C),
+          borderRadius: BorderRadius.circular(36),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            // 1. Camera Toggle (Google Meet pink/red pill when OFF)
+            _buildMeetPillButton(
+              icon: _isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+              isOff: !_isCameraOn,
+              isActive: _isCameraOn,
+              onTap: _toggleCamera,
+            ),
+
+            // 2. Mic Toggle (Google Meet pink/red pill when OFF)
+            _buildMeetPillButton(
+              icon: _isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+              isOff: !_isMicOn,
+              isActive: _isMicOn,
+              onTap: _toggleMic,
+            ),
+
+            // 3. Live Chat Circle Button with badge
+            Obx(() {
+              final count = controller.chatMessages.length;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _buildMeetCircleButton(
+                    icon: CupertinoIcons.chat_bubble_text_fill,
+                    onTap: _openChatBottomSheet,
+                  ),
+                  if (count > 0)
+                    Positioned(
+                      top: -3,
+                      right: -3,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF8AB4F8),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          count > 99 ? "99+" : "$count",
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            }),
+
+            // 4. 3-Dots More Options Button (Screen Share, Speaker, Flip Camera, etc.)
+            _buildMeetCircleButton(
+              icon: Icons.more_vert_rounded,
+              isActive: _isScreenSharing,
+              activeColor: const Color(0xFF8AB4F8),
+              activeIconColor: const Color(0xFF0F172A),
+              onTap: _openMoreOptionsSheet,
+            ),
+
+            // 5. End / Leave Call Pill
+            GestureDetector(
+              onTap: () {
+                _leaveAgora();
+                Get.back();
+                CustomSnackBar.showInfo(message: "Left live webinar");
+              },
+              child: Container(
+                width: 60,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEA4335),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Icon(
+                  Icons.call_end_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMeetPillButton({
+    required IconData icon,
+    required bool isOff,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    final bgColor = isOff ? const Color(0xFFF2B8B5) : const Color(0xFF3C4043);
+    final iconColor = isOff ? const Color(0xFF601410) : Colors.white;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 54,
+        height: 46,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Icon(icon, color: iconColor, size: 22),
+      ),
+    );
+  }
+
+  Widget _buildMeetCircleButton({
+    required IconData icon,
+    bool isActive = false,
+    Color activeColor = const Color(0xFF8AB4F8),
+    Color activeIconColor = Colors.white,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(
+          color: isActive ? activeColor : const Color(0xFF3C4043),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          icon,
+          color: isActive ? activeIconColor : Colors.white,
+          size: 21,
+        ),
+      ),
+    );
+  }
+
+  void _openChatBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
+          child: Container(
+            height: MediaQuery.of(context).size.height * 0.65,
+            decoration: const BoxDecoration(
+              color: Color(0xFF202124),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                // Header
+                Obx(() {
+                  final chatCount = controller.chatMessages.length;
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    child: Row(
+                      children: [
+                        const Icon(CupertinoIcons.chat_bubble_2_fill, size: 17, color: Color(0xFF8AB4F8)),
+                        const SizedBox(width: 8),
+                        const Text(
+                          "In-Call Messages",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (chatCount > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white12,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              "$chatCount",
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () => controller.fetchWebinarComments(widget.webinar.id, isRefresh: true),
+                          child: Row(
+                            children: [
+                              if (controller.isLoadingComments.value)
+                                const SizedBox(
+                                  width: 13,
+                                  height: 13,
+                                  child: CupertinoActivityIndicator(radius: 6, color: Colors.white70),
+                                )
+                              else
+                                const Icon(Icons.refresh_rounded, size: 16, color: Colors.white70),
+                              const SizedBox(width: 4),
+                              const Text("Refresh", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const Divider(height: 1, color: Colors.white12),
+
+                // Messages
+                Expanded(
+                  child: RefreshIndicator(
+                    color: const Color(0xFF8AB4F8),
+                    backgroundColor: const Color(0xFF28292C),
+                    onRefresh: () => controller.fetchWebinarComments(widget.webinar.id, isRefresh: true),
+                    child: Obx(() {
+                      if (controller.isLoadingComments.value && controller.chatMessages.isEmpty) {
+                        return const Center(child: CupertinoActivityIndicator(color: Colors.white));
+                      }
+                      final list = controller.chatMessages;
+                      if (list.isEmpty) {
+                        return ListView(
+                          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                          children: const [
+                            SizedBox(height: 80),
+                            Center(
+                              child: Column(
+                                children: [
+                                  Icon(Icons.chat_bubble_outline_rounded, size: 36, color: Colors.white38),
+                                  SizedBox(height: 10),
+                                  Text("No messages yet", style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    "Messages can only be seen by people in the call.",
+                                    style: TextStyle(color: Colors.white38, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (_commentsScrollController.hasClients) {
+                          _commentsScrollController.animateTo(
+                            _commentsScrollController.position.maxScrollExtent,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOut,
+                          );
+                        }
+                      });
+
+                      return ListView.separated(
+                        controller: _commentsScrollController,
+                        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (_, index) => _buildMessageItem(list[index]),
+                      );
+                    }),
+                  ),
+                ),
+
+                // Input Bar
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF28292C),
+                    border: Border(top: BorderSide(color: Colors.white12)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF3C4043),
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            child: TextField(
+                              controller: controller.chatInputController,
+                              style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                              decoration: const InputDecoration(
+                                hintText: "Send a message",
+                                hintStyle: TextStyle(fontSize: 13, color: Colors.white54),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: EdgeInsets.symmetric(vertical: 11),
+                              ),
+                              onSubmitted: (text) {
+                                if (text.trim().isNotEmpty) {
+                                  controller.sendLiveMessage(widget.webinar.id, text);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Obx(() {
+                          final isPosting = controller.isPostingComment.value;
+                          return GestureDetector(
+                            onTap: isPosting
+                                ? null
+                                : () => controller.sendLiveMessage(
+                                      widget.webinar.id,
+                                      controller.chatInputController.text,
+                                    ),
+                            child: Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF8AB4F8),
+                                shape: BoxShape.circle,
+                              ),
+                              child: isPosting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CupertinoActivityIndicator(color: Color(0xFF0F172A), radius: 7),
+                                    )
+                                  : const Icon(Icons.send_rounded, size: 17, color: Color(0xFF0F172A)),
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1173,24 +1491,17 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Thumbnail / Banner
         CachedNetworkImage(
           imageUrl: widget.webinar.videoThumbnailUrl,
           fit: BoxFit.cover,
           errorWidget: (_, __, ___) => Container(
-            color: const Color(0xFF1E293B),
+            color: const Color(0xFF202124),
             child: const Center(
-              child: Icon(Icons.videocam_rounded, size: 54, color: Colors.white30),
+              child: Icon(Icons.videocam_rounded, size: 54, color: Colors.white24),
             ),
           ),
         ),
-
-        // Dark overlay
-        Container(
-          color: Colors.black.withOpacity(0.68),
-        ),
-
-        // Status text / Connecting indicator
+        Container(color: Colors.black.withValues(alpha: 0.62)),
         Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1209,11 +1520,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                 ],
                 Text(
                   _streamStatusText,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
                   textAlign: TextAlign.center,
                 ),
                 if (_joinTokenFailed) ...[
@@ -1221,23 +1528,19 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                   GestureDetector(
                     onTap: _initAgoraAndJoin,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(16),
+                        color: const Color(0xFF8AB4F8),
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.refresh_rounded, size: 14, color: Colors.white),
-                          SizedBox(width: 4),
+                          Icon(Icons.refresh_rounded, size: 15, color: Color(0xFF0F172A)),
+                          SizedBox(width: 5),
                           Text(
                             "Retry Join",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: TextStyle(color: Color(0xFF0F172A), fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -1256,7 +1559,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+          colors: [Color(0xFF1A1C1E), Color(0xFF28292C)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -1269,58 +1572,33 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF3B82F6).withValues(alpha: 0.15),
+                color: const Color(0xFF8AB4F8).withValues(alpha: 0.15),
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF3B82F6).withValues(alpha: 0.4),
-                  width: 2,
-                ),
+                border: Border.all(color: const Color(0xFF8AB4F8).withValues(alpha: 0.4), width: 2),
               ),
-              child: const Icon(
-                Icons.screen_share_rounded,
-                color: Color(0xFF60A5FA),
-                size: 34,
-              ),
+              child: const Icon(Icons.screen_share_rounded, color: Color(0xFF8AB4F8), size: 34),
             ),
             const SizedBox(height: 10),
             const Text(
-              "You are sharing your screen",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 14.5,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.2,
-              ),
+              "You are presenting to everyone",
+              style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 3),
-            Text(
+            const SizedBox(height: 4),
+            const Text(
               "Participants can see your screen in real time",
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontSize: 11.5,
-              ),
+              style: TextStyle(color: Colors.white60, fontSize: 12),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             ElevatedButton.icon(
               onPressed: _toggleScreenShare,
-              icon: const Icon(Icons.stop_screen_share_rounded, size: 15, color: Colors.white),
-              label: const Text(
-                "Stop Sharing",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-              ),
+              icon: const Icon(Icons.stop_screen_share_rounded, size: 16, color: Colors.white),
+              label: const Text("Stop Presenting", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5)),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
+                backgroundColor: const Color(0xFFEA4335),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                 elevation: 0,
               ),
             ),
@@ -1336,12 +1614,12 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
       children: [
         CircleAvatar(
           radius: 15,
-          backgroundColor: AppColors.primaryLight,
+          backgroundColor: const Color(0xFF3C4043),
           backgroundImage: msg.userAvatar.isNotEmpty ? NetworkImage(msg.userAvatar) : null,
           child: msg.userAvatar.isEmpty
               ? Text(
                   msg.userName.isNotEmpty ? msg.userName[0].toUpperCase() : "U",
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
                 )
               : null,
         ),
@@ -1358,50 +1636,29 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     children: [
                       Text(
                         msg.userName,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E293B),
-                        ),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
                       ),
                       if (msg.isQuestion) ...[
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
+                            color: const Color(0xFFFBBF24).withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text(
                             "Q",
-                            style: TextStyle(
-                              color: Color(0xFFD97706),
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: TextStyle(color: Color(0xFFFBBF24), fontSize: 8.5, fontWeight: FontWeight.w800),
                           ),
                         ),
                       ],
                     ],
                   ),
-                  Text(
-                    msg.time,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ),
+                  Text(msg.time, style: const TextStyle(fontSize: 10.5, color: Colors.white38)),
                 ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                msg.message,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: Color(0xFF475569),
-                  height: 1.3,
-                ),
-              ),
+              const SizedBox(height: 3),
+              Text(msg.message, style: const TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.35)),
             ],
           ),
         ),

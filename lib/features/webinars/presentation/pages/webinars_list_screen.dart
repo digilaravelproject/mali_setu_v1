@@ -255,6 +255,10 @@ class WebinarsListScreen extends StatelessWidget {
                             () => WebinarDetailsScreen(webinar: webinar),
                             transition: Transition.cupertino,
                           );
+                        } else if (webinar.isLiveSession && needsRegistration) {
+                          WebinarNoticeDialog.showRegistrationClosed(
+                            message: "This webinar has already started, but you are not registered for it. Registrations are now closed.",
+                          );
                         } else if (needsRegistration) {
                           // Direct register on click!
                           controller.registerForWebinar(webinar.id);

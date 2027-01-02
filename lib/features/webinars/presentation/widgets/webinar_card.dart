@@ -26,6 +26,7 @@ class WebinarCard extends StatelessWidget {
     final needsRegistration = webinar.requireRegistration && !isRegistered;
     final isLive = webinar.isLiveSession;
     final isCompleted = webinar.isCompleted;
+    final isClosed = isLive && needsRegistration;
 
     Color btnColor;
     String btnText;
@@ -34,15 +35,18 @@ class WebinarCard extends StatelessWidget {
     if (isCompleted) {
       btnColor = const Color(0xFFF1F5F9);
       btnText = "Details";
+    } else if (isClosed) {
+      btnColor = const Color(0xFFF1F5F9);
+      btnText = "Closed";
     } else if (needsRegistration) {
       btnColor = AppColors.primary;
-      btnText = "Register";
+      btnText = "Join";
     } else if (isLive) {
       btnColor = const Color(0xFFEF4444);
       btnText = "Join Live";
     } else {
       btnColor = const Color(0xFF10B981);
-      btnText = "Registered";
+      btnText = "Joined";
       showCheck = true;
     }
 
@@ -263,7 +267,7 @@ class WebinarCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                "${webinar.registeredCount} Registered",
+                                "${webinar.registeredCount} Joined",
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -282,7 +286,7 @@ class WebinarCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: btnColor,
                                 borderRadius: BorderRadius.circular(8),
-                                border: isCompleted
+                                border: (isCompleted || isClosed)
                                     ? Border.all(color: const Color(0xFFCBD5E1), width: 1)
                                     : null,
                               ),
@@ -300,7 +304,7 @@ class WebinarCard extends StatelessWidget {
                                   Text(
                                     btnText,
                                     style: TextStyle(
-                                      color: isCompleted
+                                      color: (isCompleted || isClosed)
                                           ? const Color(0xFF475569)
                                           : Colors.white,
                                       fontSize: 11.5,

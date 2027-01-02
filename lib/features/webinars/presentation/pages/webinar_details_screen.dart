@@ -365,7 +365,7 @@ class _WebinarDetailsScreenState extends State<WebinarDetailsScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            "${webinar.registeredCount} Registered",
+                            "${webinar.registeredCount} Joined",
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -467,12 +467,20 @@ class _WebinarDetailsScreenState extends State<WebinarDetailsScreen> {
               onTapAction = () {
                 WebinarNoticeDialog.showCompleted(context: context);
               };
+            } else if (isLive && needsRegistration) {
+              // Webinar already started and user is NOT registered -> block joining/registering
+              buttonText = "Registration Closed";
+              buttonColor = const Color(0xFF64748B);
+              buttonIcon = Icons.lock_clock_rounded;
+              onTapAction = () {
+                WebinarNoticeDialog.showRegistrationClosed(
+                  message: "This webinar has already started, but you are not registered for it. Registrations are now closed.",
+                );
+              };
             } else if (needsRegistration) {
-              // Registration is required and user has NOT registered yet
+              // Registration is required (upcoming) and user has NOT registered yet
               final feeText = webinar.fee.isNotEmpty && webinar.fee.toLowerCase() != 'free' ? " (${webinar.fee})" : "";
-              buttonText = isLive
-                  ? (webinar.isPaid ? "Pay & Join Live$feeText" : "Register to Join Live")
-                  : (webinar.isPaid ? "Pay & Register$feeText" : "Register for Webinar");
+              buttonText = webinar.isPaid ? "Pay & Join$feeText" : "Join Webinar";
               buttonColor = AppColors.primary;
               buttonIcon = Icons.app_registration_rounded;
               onTapAction = () async {
@@ -500,7 +508,7 @@ class _WebinarDetailsScreenState extends State<WebinarDetailsScreen> {
             } else {
               // Webinar is UPCOMING and user has access (registered or require_registration == false)
               // User cannot join until live, and cannot re-register!
-              buttonText = "Registered • Starts Soon";
+              buttonText = "Joined • Starts Soon";
               buttonColor = const Color(0xFF10B981);
               buttonIcon = Icons.check_circle_rounded;
               onTapAction = () {
