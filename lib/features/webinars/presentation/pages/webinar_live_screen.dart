@@ -605,12 +605,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           const SizedBox(width: 6),
 
           Obx(() {
-            final roster = _pip.participantsData.value;
-            final count = roster != null && roster.total > 0
-                ? roster.total
-                : (widget.webinar.registeredCount > 0
-                    ? widget.webinar.registeredCount + 1
-                    : controller.liveViewerCount.value);
+            final liveCount = 1 + _pip.remoteUids.length;
             return GestureDetector(
               onTap: _openParticipantsRosterSheet,
               child: Container(
@@ -625,7 +620,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                     const Icon(CupertinoIcons.person_2_fill, size: 13, color: Colors.white70),
                     const SizedBox(width: 4),
                     Text(
-                      "${count > 0 ? count : 1}",
+                      "$liveCount",
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
