@@ -49,6 +49,9 @@ class WebinarPipService extends GetxService {
   final RxBool isCameraOn = false.obs;
   final RxBool isFrontCamera = true.obs;
   final RxBool isScreenSharing = false.obs;
+  final RxBool allowMic = false.obs;
+  final RxBool allowCamera = false.obs;
+  final RxBool allowScreenShare = false.obs;
   final RxBool isSpeakerPhoneOn = true.obs;
   final RxString audioRoute = 'speaker'.obs; // speaker | earpiece | bluetooth | off
   final RxBool hasBluetoothAudio = false.obs;
@@ -197,6 +200,9 @@ class WebinarPipService extends GetxService {
     isMicOn.value = false;
     isCameraOn.value = false;
     isScreenSharing.value = false;
+    allowMic.value = false;
+    allowCamera.value = false;
+    allowScreenShare.value = false;
     audioRoute.value = 'speaker';
     isSpeakerPhoneOn.value = true;
     refreshAudioDevices();
@@ -206,8 +212,9 @@ class WebinarPipService extends GetxService {
     controller.isMicOn.value = false;
     controller.isCameraOn.value = false;
 
-    // Fetch participants roster in parallel so host/member names & photos are ready
+    // Fetch participants roster and feature config in parallel
     fetchParticipants(webinar.id);
+    fetchWebinarConfig(webinar.id);
 
     try {
       final fetchedToken = await controller.getWebinarJoinToken(webinar.id);
@@ -497,6 +504,35 @@ class WebinarPipService extends GetxService {
     }
   }
 
+  Future<void> fetchWebinarConfig(int webinarId) async {
+    if (!Get.isRegistered<WebinarsController>()) return;
+    final cfg = await Get.find<WebinarsController>().getWebinarConfig(webinarId);
+    if (activeWebinar.value?.id != webinarId) return;
+
+    allowMic.value = cfg.allowMic;
+    allowCamera.value = cfg.allowCamera;
+    allowScreenShare.value = cfg.allowScreenShare;
+
+    if (!cfg.allowMic && isMicOn.value) {
+      isMicOn.value = false;
+      isLocalSpeaking.value = false;
+      await engine?.muteLocalAudioStream(true);
+      await engine?.updateChannelMediaOptions(
+        const ChannelMediaOptions(publishMicrophoneTrack: false),
+      );
+    }
+    if (!cfg.allowCamera && isCameraOn.value) {
+      isCameraOn.value = false;
+      await engine?.muteLocalVideoStream(true);
+      await engine?.stopPreview();
+      await engine?.enableLocalVideo(false);
+    }
+    if (!cfg.allowScreenShare && isScreenSharing.value) {
+      isScreenSharing.value = false;
+      await engine?.stopScreenCapture();
+    }
+  }
+
   Future<void> fetchParticipants(int webinarId) async {
     if (!Get.isRegistered<WebinarsController>()) return;
     final data = await Get.find<WebinarsController>().getWebinarParticipants(webinarId);
@@ -621,6 +657,9 @@ class WebinarPipService extends GetxService {
     activeWebinar.value = null;
     isJoined.value = false;
     isJoining.value = false;
+    allowMic.value = false;
+    allowCamera.value = false;
+    allowScreenShare.value = false;
     hostRemoteUid.value = null;
     remoteUids.clear();
     activeRemoteVideoUids.clear();

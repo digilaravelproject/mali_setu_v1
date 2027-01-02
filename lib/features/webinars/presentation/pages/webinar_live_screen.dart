@@ -67,6 +67,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _toggleMic() async {
+    if (!_pip.allowMic.value) return;
     final engine = _pip.engine;
     if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
@@ -106,6 +107,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _toggleCamera() async {
+    if (!_pip.allowCamera.value) return;
     final engine = _pip.engine;
     if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
@@ -278,6 +280,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
   }
 
   Future<void> _toggleScreenShare() async {
+    if (!_pip.allowScreenShare.value) return;
     final engine = _pip.engine;
     if (engine == null || !_pip.isJoined.value) {
       CustomSnackBar.showInfo(message: "Connecting to stream, please wait...");
@@ -1604,10 +1607,13 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
                         icon: isSharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
                         label: isSharing ? "Stop Share" : "Share Screen",
                         isActive: isSharing,
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          _toggleScreenShare();
-                        },
+                        isDisabled: !_pip.allowScreenShare.value,
+                        onTap: _pip.allowScreenShare.value
+                            ? () {
+                                Navigator.pop(sheetCtx);
+                                _toggleScreenShare();
+                              }
+                            : null,
                       ),
                       _buildMoreOptionTile(
                         icon: CupertinoIcons.chat_bubble_2_fill,
@@ -1656,12 +1662,15 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     required IconData icon,
     required String label,
     required bool isActive,
+    bool isDisabled = false,
     int badgeCount = 0,
-    required VoidCallback onTap,
+    VoidCallback? onTap,
   }) {
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
+      onTap: isDisabled ? null : onTap,
+      child: Opacity(
+        opacity: isDisabled ? 0.38 : 1.0,
+        child: Container(
         decoration: BoxDecoration(
           color: isActive ? const Color(0xFF8AB4F8).withValues(alpha: 0.18) : const Color(0xFF28292C),
           borderRadius: BorderRadius.circular(16),
@@ -1709,6 +1718,7 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -1728,18 +1738,26 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _buildMeetPillButton(
-              icon: isCamOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
-              isOff: !isCamOn,
-              isActive: isCamOn,
-              onTap: _toggleCamera,
-            ),
-            _buildMeetPillButton(
-              icon: isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-              isOff: !isMicOn,
-              isActive: isMicOn,
-              onTap: _toggleMic,
-            ),
+            Obx(() {
+              final canCam = _pip.allowCamera.value;
+              return _buildMeetPillButton(
+                icon: isCamOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+                isOff: !isCamOn,
+                isActive: isCamOn,
+                isDisabled: !canCam,
+                onTap: canCam ? _toggleCamera : null,
+              );
+            }),
+            Obx(() {
+              final canMic = _pip.allowMic.value;
+              return _buildMeetPillButton(
+                icon: isMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                isOff: !isMicOn,
+                isActive: isMicOn,
+                isDisabled: !canMic,
+                onTap: canMic ? _toggleMic : null,
+              );
+            }),
             Obx(() {
               final route = _pip.audioRoute.value;
               final hasWired = _pip.hasWiredHeadset.value;
@@ -1794,21 +1812,33 @@ class _WebinarLiveScreenState extends State<WebinarLiveScreen> {
     required IconData icon,
     required bool isOff,
     required bool isActive,
-    required VoidCallback onTap,
+    bool isDisabled = false,
+    VoidCallback? onTap,
   }) {
-    final bgColor = isOff ? const Color(0xFFF2B8B5) : const Color(0xFF3C4043);
-    final iconColor = isOff ? const Color(0xFF601410) : Colors.white;
+    final bgColor = isDisabled
+        ? const Color(0xFF3C4043)
+        : isOff
+            ? const Color(0xFFF2B8B5)
+            : const Color(0xFF3C4043);
+    final iconColor = isDisabled
+        ? Colors.white38
+        : isOff
+            ? const Color(0xFF601410)
+            : Colors.white;
 
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 54,
-        height: 46,
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(16),
+      onTap: isDisabled ? null : onTap,
+      child: Opacity(
+        opacity: isDisabled ? 0.5 : 1.0,
+        child: Container(
+          width: 54,
+          height: 46,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Icon(icon, color: iconColor, size: 22),
         ),
-        child: Icon(icon, color: iconColor, size: 22),
       ),
     );
   }

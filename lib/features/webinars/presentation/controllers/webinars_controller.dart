@@ -12,6 +12,7 @@ import 'package:edu_cluezer/features/payment/presentation/page/ccavenue_payment_
 import 'package:edu_cluezer/features/razorpay/razorpay_controller.dart';
 import '../../data/models/webinar_model.dart';
 import '../../data/models/agora_token_model.dart';
+import '../../data/models/webinar_config_model.dart';
 import '../../data/models/webinar_participants_model.dart';
 import '../widgets/webinar_notice_dialog.dart';
 
@@ -726,6 +727,24 @@ class WebinarsController extends GetxController {
     } catch (e) {
       print("ERROR_GET_WEBINAR_PARTICIPANTS: $e");
       return null;
+    }
+  }
+
+  Future<WebinarConfigData> getWebinarConfig(int webinarId) async {
+    try {
+      final response = await _apiClient.get(
+        "${ApiConstants.getWebinars}/$webinarId/config",
+      );
+
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        return WebinarConfigData.fromApiJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+      return const WebinarConfigData();
+    } catch (e) {
+      print("ERROR_GET_WEBINAR_CONFIG: $e");
+      return const WebinarConfigData();
     }
   }
 }
